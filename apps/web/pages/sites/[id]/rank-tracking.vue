@@ -112,7 +112,7 @@
               placeholder="One keyword per line&#10;e.g. best coffee roasters&#10;best coffee beans online"
             />
             <p class="mt-1 text-xs text-surface-500">
-              {{ remainingKeywords }} of {{ maxKeywords }} slots available. New rows fetch Live monthly volume when DataForSEO is configured.
+              {{ remainingKeywords }} of {{ maxKeywords }} slots available. New keywords get US volume once on add; use “Fetch US volume” for older rows (billed per click, not while polling).
             </p>
           </div>
           <div class="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-end">
@@ -158,6 +158,16 @@
               </p>
               <p v-else-if="keywords.length" class="mt-1 text-sm text-surface-500">No rankings fetched yet.</p>
             </div>
+            <div class="flex flex-wrap gap-2">
+            <button
+              type="button"
+              class="inline-flex items-center justify-center rounded-lg border border-surface-300 bg-white px-4 py-2 text-sm font-semibold text-surface-800 shadow-sm transition hover:bg-surface-50 disabled:cursor-not-allowed disabled:opacity-50"
+              :disabled="volumeLoading || keywords.length === 0 || !dataForSeoConfigured"
+              title="One batched US volume request for keywords missing volume (billed once per click)."
+              @click="fetchUsVolumes"
+            >
+              {{ volumeLoading ? 'Fetching volume…' : 'Fetch US volume' }}
+            </button>
             <button
               type="button"
               class="inline-flex items-center justify-center rounded-lg border border-primary-600 bg-white px-4 py-2 text-sm font-semibold text-primary-700 shadow-sm transition hover:bg-primary-50 disabled:cursor-not-allowed disabled:opacity-50"
@@ -166,7 +176,10 @@
             >
               {{ refreshLoading ? 'Refreshing…' : 'Refresh rankings' }}
             </button>
+            </div>
           </div>
+          <p v-if="volumeNotice" class="mt-2 text-sm text-emerald-700">{{ volumeNotice }}</p>
+          <p v-if="volumeError" class="mt-2 text-sm text-red-600">{{ volumeError }}</p>
           <p v-if="refreshNotice" class="mt-2 text-sm text-emerald-700">{{ refreshNotice }}</p>
           <p v-if="refreshError" class="mt-2 text-sm text-red-600">{{ refreshError }}</p>
         </div>
@@ -416,6 +429,9 @@ const addNotice = ref('')
 const refreshLoading = ref(false)
 const refreshError = ref('')
 const refreshNotice = ref('')
+const volumeLoading = ref(false)
+const volumeNotice = ref('')
+const volumeError = ref('')
 const loadError = ref('')
 const deleteLoading = ref<string | null>(null)
 const googleStatus = ref<GoogleStatusResponse | null>(null)
@@ -771,7 +787,10 @@ async function loadKeywords() {
         device?: string
       }
       refreshPending?: boolean
-    }>(`/api/sites/${site.value.id}/rank-tracking/list`, { headers: authHeaders() })
+    }>(`/api/sites/${site.value.id}/rank-tracking/list`, {
+      headers: authHeaders(),
+      query: { skipBackfill: '1' },
+    })
     keywords.value = res.keywords
     maxKeywords.value = res.maxKeywords
     workspacePlan.value = typeof res.plan === 'string' ? res.plan : null
@@ -903,6 +922,30 @@ function scheduleRefreshPoll() {
     await loadKeywords()
     if (refreshPending.value) scheduleRefreshPoll()
   }, 8000)
+}
+
+async function fetchUsVolumes() {
+  if (!site.value) return
+  volumeError.value = ''
+  volumeNotice.value = ''
+  if (!dataForSeoConfigured.value) {
+    volumeError.value = 'DataForSEO is not configured. Ask an admin to add credentials under Admin → Integrations.'
+    return
+  }
+  volumeLoading.value = true
+  try {
+    const res = await $fetch<{ updated?: number; message?: string }>(
+      `/api/sites/${site.value.id}/rank-tracking/volumes`,
+      { method: 'POST', headers: authHeaders() },
+    )
+    volumeNotice.value = res.message ?? (res.updated ? `Updated volume for ${res.updated} keywords.` : 'Done.')
+    await loadKeywords()
+  } catch (e: unknown) {
+    const err = e as { data?: { message?: string }; message?: string }
+    volumeError.value = err?.data?.message ?? err?.message ?? 'Could not fetch US volume.'
+  } finally {
+    volumeLoading.value = false
+  }
 }
 
 async function addKeyword() {

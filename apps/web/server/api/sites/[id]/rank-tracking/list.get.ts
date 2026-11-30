@@ -1,4 +1,4 @@
-import { getRouterParam } from 'h3'
+import { getQuery, getRouterParam } from 'h3'
 import { getAdminPb, adminAuth, getUserIdFromRequest } from '~/server/utils/pbServer'
 import { assertSiteAccess } from '~/server/utils/workspace'
 import { getRankTrackingKeywordLimitContext } from '~/server/utils/rankTrackingLimits'
@@ -73,18 +73,20 @@ export default defineEventHandler(async (event) => {
     last_result_json: coerceRankLastResult(row.last_result_json),
   }))
 
-  // Backfill US monthly volumes in the background — DataForSEO can take seconds; don't block the UI.
-  const needsVolume = list.some((r) => typeof r.search_volume !== 'number' || Number.isNaN(r.search_volume))
-  if (needsVolume) {
-    void (async () => {
-      try {
-        const creds = await getDataForSeoCredentials(pb)
-        if (!creds) return
-        await backfillMissingRankKeywordVolumes(pb, creds, list)
-      } catch (e) {
-        console.error('[rank-tracking] volume backfill failed', e)
+  // Volume Live bills per request — only backfill when explicitly requested (POST …/volumes is preferred).
+  const query = getQuery(event)
+  if (query.backfillVolume === '1') {
+    const needsVolume = list.some((r) => typeof r.search_volume !== 'number' || Number.isNaN(r.search_volume))
+    if (needsVolume) {
+      const creds = await getDataForSeoCredentials(pb)
+      if (creds) {
+        try {
+          await backfillMissingRankKeywordVolumes(pb, creds, list)
+        } catch (e) {
+          console.error('[rank-tracking] volume backfill failed', e)
+        }
       }
-    })()
+    }
   }
 
   const sorted = [...list].sort((a, b) => {

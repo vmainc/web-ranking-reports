@@ -391,7 +391,12 @@ export async function runRankFetchForSite(
         useApiTargetFilter: false as const,
       }
       let result = await fetchSerpRank(credentials, row.keyword, dom, fetchOpts)
+      const allowSerpRetry = process.env.RANK_TRACKING_SERP_RETRY === 'true'
+      const rateLimited =
+        /rate limit|too many|4020[29]|429/i.test(String(result.error || ''))
       if (
+        allowSerpRetry &&
+        rateLimited &&
         isTransientRankingFailure(result.rankingStatus) &&
         !priorHasRanking(row.last_result_json, ctx)
       ) {

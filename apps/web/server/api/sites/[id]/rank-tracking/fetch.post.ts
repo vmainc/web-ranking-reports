@@ -1,7 +1,7 @@
 import { getRouterParam } from 'h3'
 import { getAdminPb, adminAuth, getUserIdFromRequest, assertSiteOwnership } from '~/server/utils/pbServer'
 import { markRankKeywordsRefreshQueued, runRankFetchForSite } from '~/server/utils/rankTrackingFetch'
-import { backfillMissingRankKeywordVolumes, getDataForSeoCredentials } from '~/server/utils/dataforseo'
+import { getDataForSeoCredentials } from '~/server/utils/dataforseo'
 
 /**
  * Manual rank refresh. Full SERP checks for many keywords often exceed Cloudflare’s
@@ -56,18 +56,6 @@ export default defineEventHandler(async (event) => {
       const bgPb = getAdminPb()
       await adminAuth(bgPb)
       const siteRow = await bgPb.collection('sites').getOne(sid)
-
-      // Fill missing US volumes in parallel with SERP work (does not block ranks).
-      try {
-        const rows = await bgPb.collection('rank_keywords').getFullList<{
-          id: string
-          keyword: string
-          search_volume?: number | null
-        }>({ filter: `site = "${sid}"` })
-        await backfillMissingRankKeywordVolumes(bgPb, creds, rows)
-      } catch (e) {
-        console.error('[rank-tracking] volume backfill during refresh failed', e)
-      }
 
       await runRankFetchForSite(bgPb, sid, domainForFetch, {
         credentials: creds,
