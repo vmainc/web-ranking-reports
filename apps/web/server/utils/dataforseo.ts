@@ -140,12 +140,87 @@ export function normalizeTargetDomain(domain: string): string {
   return normalizeRankingHostname(domain) || domain.trim()
 }
 
+const USER_DATA_URL = 'https://api.dataforseo.com/v3/appendix/user_data'
+
+export function normalizeDataForSeoCredentialPair(
+  login: string,
+  password: string,
+): { login: string; password: string } | null {
+  const trimmedLogin = login.trim()
+  const trimmedPassword = password.trim()
+  if (!trimmedLogin || !trimmedPassword) return null
+  return { login: trimmedLogin, password: trimmedPassword }
+}
+
+/**
+ * Free Appendix call — confirms API login + API code (password) and returns account balance when present.
+ */
+export async function verifyDataForSeoCredentials(credentials: {
+  login: string
+  password: string
+}): Promise<{
+  ok: boolean
+  statusCode?: number
+  message: string
+  balanceUsd?: number
+  apiLogin?: string
+}> {
+  const pair = normalizeDataForSeoCredentialPair(credentials.login, credentials.password)
+  if (!pair) {
+    return { ok: false, message: 'API login and API code are required.' }
+  }
+
+  const auth = Buffer.from(`${pair.login}:${pair.password}`).toString('base64')
+  let httpStatus: number | null = null
+  try {
+    const res = await fetch(USER_DATA_URL, {
+      method: 'GET',
+      headers: { Authorization: `Basic ${auth}` },
+    })
+    httpStatus = res.status
+    const data = (await res.json()) as {
+      status_code?: number
+      status_message?: string
+      tasks?: Array<{
+        status_code?: number
+        status_message?: string
+        result?: Array<{ login?: string; money?: { balance?: number } }>
+      }>
+    }
+
+    const statusCode = data.status_code
+    if (statusCode === 20000) {
+      const result = data.tasks?.[0]?.result?.[0]
+      const balance = typeof result?.money?.balance === 'number' ? result.money.balance : undefined
+      const apiLogin = typeof result?.login === 'string' ? result.login : pair.login
+      return {
+        ok: true,
+        statusCode,
+        message: 'Credentials accepted by DataForSEO.',
+        balanceUsd: balance,
+        apiLogin,
+      }
+    }
+
+    const msg =
+      data.status_message ??
+      data.tasks?.[0]?.status_message ??
+      (httpStatus === 401 ? 'Unauthorized — check API login and API code (not your dashboard password).' : `DataForSEO status ${statusCode ?? httpStatus ?? 'unknown'}`)
+    return { ok: false, statusCode: statusCode ?? httpStatus ?? undefined, message: msg }
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e)
+    return { ok: false, message: msg || 'Could not reach DataForSEO.' }
+  }
+}
+
 /** Get DataForSEO credentials from app_settings. */
 export async function getDataForSeoCredentials(pb: PocketBase): Promise<{ login: string; password: string } | null> {
   try {
     const row = await pb.collection('app_settings').getFirstListItem<{ value: { login?: string; password?: string } }>('key="dataforseo"')
     const v = row?.value
-    if (v?.login && v?.password) return { login: v.login, password: v.password }
+    if (v?.login && v?.password) {
+      return normalizeDataForSeoCredentialPair(v.login, v.password)
+    }
   } catch {
     // no row or missing collection
   }
