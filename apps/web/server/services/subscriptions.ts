@@ -347,9 +347,14 @@ export async function getUserUsage(pb: PocketBase, userId: string): Promise<{
 
   let keywords = 0
   for (const s of ownerSites) {
-    const p = await pb.collection('rank_keywords').getList(1, 1, {
-      filter: `site = "${String(s.id).replace(/"/g, '\\"')}"`,
-    }).catch(() => ({ totalItems: 0 }))
+    const sid = String(s.id).replace(/"/g, '\\"')
+    const p = await pb
+      .collection('rank_keywords')
+      .getList(1, 1, {
+        filter: `site = "${sid}"`,
+        requestKey: `subscriptions_usage_rank_kw_${sid}`,
+      })
+      .catch(() => ({ totalItems: 0 }))
     keywords += Number(p.totalItems || 0)
   }
 

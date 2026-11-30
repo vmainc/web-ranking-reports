@@ -374,19 +374,33 @@ export async function runRankFetchForSite(
     return { updated: 0, results: [], context: ctx }
   }
 
+  /** DataForSEO Live SERP: ~12/min typical; 2s gap reduces api_error / incomplete on bulk refresh. */
+  const SERP_REQUEST_GAP_MS = 2000
+  const SERP_RETRY_GAP_MS = 3500
+
   const results: RankFetchRowResult[] = []
   for (const row of keywords) {
     try {
-      const result = await fetchSerpRank(credentials, row.keyword, dom, {
+      const fetchOpts = {
         locationCode: ctx.locationCode,
         locationLabel: ctx.locationName,
         languageCode: ctx.languageCode,
         device: ctx.device,
         os: ctx.os,
         includeSubdomains: ctx.includeSubdomains,
-        // Production: never send DataForSEO target.
-        useApiTargetFilter: false,
-      })
+        useApiTargetFilter: false as const,
+      }
+      let result = await fetchSerpRank(credentials, row.keyword, dom, fetchOpts)
+      if (
+        isTransientRankingFailure(result.rankingStatus) &&
+        !priorHasRanking(row.last_result_json, ctx)
+      ) {
+        await new Promise((r) => setTimeout(r, SERP_RETRY_GAP_MS))
+        const retry = await fetchSerpRank(credentials, row.keyword, dom, fetchOpts)
+        if (!isTransientRankingFailure(retry.rankingStatus)) {
+          result = retry
+        }
+      }
 
       if (shouldPreservePrior(result) && priorHasRanking(row.last_result_json, ctx)) {
         await preserveRowOnError(
@@ -397,7 +411,7 @@ export async function runRankFetchForSite(
           result.rankingStatus,
           results,
         )
-        await new Promise((r) => setTimeout(r, 500))
+        await new Promise((r) => setTimeout(r, SERP_REQUEST_GAP_MS))
         continue
       }
 
@@ -439,7 +453,7 @@ export async function runRankFetchForSite(
           },
         })
       }
-      await new Promise((r) => setTimeout(r, 500))
+      await new Promise((r) => setTimeout(r, SERP_REQUEST_GAP_MS))
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e)
       const fetchedAt = new Date().toISOString()

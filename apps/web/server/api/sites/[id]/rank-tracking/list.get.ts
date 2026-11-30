@@ -55,6 +55,7 @@ export default defineEventHandler(async (event) => {
   try {
     list = await pb.collection('rank_keywords').getFullList<RankKeywordRecord>({
       filter: `site = "${siteId}"`,
+      requestKey: `rank_tracking_list_${siteId}`,
     })
   } catch (e: unknown) {
     const err = e as { status?: number; message?: string }
@@ -101,7 +102,15 @@ export default defineEventHandler(async (event) => {
     return a.keyword.localeCompare(b.keyword)
   })
 
-  const { maxKeywords, plan } = await getRankTrackingKeywordLimitContext(pb, userId, sorted.length)
+  let maxKeywords = Math.min(100, Math.max(sorted.length, 5))
+  let plan: Awaited<ReturnType<typeof getRankTrackingKeywordLimitContext>>['plan'] = 'comped'
+  try {
+    const limits = await getRankTrackingKeywordLimitContext(pb, userId, sorted.length)
+    maxKeywords = limits.maxKeywords
+    plan = limits.plan
+  } catch (e) {
+    console.error('[rank-tracking] keyword limit lookup failed', e)
+  }
   const creds = await getDataForSeoCredentials(pb)
   const dataForSeoConfigured = !!creds
 

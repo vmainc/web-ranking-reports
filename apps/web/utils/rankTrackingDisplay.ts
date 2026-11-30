@@ -101,9 +101,16 @@ export function rankPositionDisplay(
     }
   }
 
+  if (status === 'incomplete') {
+    return {
+      kind: 'error',
+      label: 'Retry',
+      title: result.error || 'SERP returned too few organic results — use Refresh rankings to check again.',
+    }
+  }
+
   if (
     status === 'api_error' ||
-    status === 'incomplete' ||
     status === 'parsing_error' ||
     result.error ||
     result.lastFetchError

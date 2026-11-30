@@ -40,6 +40,16 @@ describe('rankPositionDisplay', () => {
     expect(d.label).toBe('100+')
   })
 
+  it('shows Retry for incomplete SERP depth', () => {
+    const d = rankPositionDisplay({
+      position: 0,
+      rankingStatus: 'incomplete',
+      error: 'Incomplete SERP: only 8 organic results',
+    })
+    expect(d.kind).toBe('error')
+    expect(d.label).toBe('Retry')
+  })
+
   it('shows Error for api failures even if position is 0', () => {
     const d = rankPositionDisplay({
       position: 0,
