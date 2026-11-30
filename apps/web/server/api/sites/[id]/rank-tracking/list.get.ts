@@ -1,4 +1,4 @@
-import { getRouterParam } from 'h3'
+import { getQuery, getRouterParam } from 'h3'
 import { getAdminPb, adminAuth, getUserIdFromRequest } from '~/server/utils/pbServer'
 import { assertSiteAccess } from '~/server/utils/workspace'
 import { getRankTrackingKeywordLimitContext } from '~/server/utils/rankTrackingLimits'
@@ -55,6 +55,7 @@ export default defineEventHandler(async (event) => {
   try {
     list = await pb.collection('rank_keywords').getFullList<RankKeywordRecord>({
       filter: `site = "${siteId}"`,
+      requestKey: `rank_tracking_list_${siteId}`,
     })
   } catch (e: unknown) {
     const err = e as { status?: number; message?: string }
@@ -72,18 +73,20 @@ export default defineEventHandler(async (event) => {
     last_result_json: coerceRankLastResult(row.last_result_json),
   }))
 
-  // Backfill US monthly volumes in the background — DataForSEO can take seconds; don't block the UI.
-  const needsVolume = list.some((r) => typeof r.search_volume !== 'number' || Number.isNaN(r.search_volume))
-  if (needsVolume) {
-    void (async () => {
-      try {
-        const creds = await getDataForSeoCredentials(pb)
-        if (!creds) return
-        await backfillMissingRankKeywordVolumes(pb, creds, list)
-      } catch (e) {
-        console.error('[rank-tracking] volume backfill failed', e)
+  // Volume Live bills per request — only backfill when explicitly requested (POST …/volumes is preferred).
+  const query = getQuery(event)
+  if (query.backfillVolume === '1') {
+    const needsVolume = list.some((r) => typeof r.search_volume !== 'number' || Number.isNaN(r.search_volume))
+    if (needsVolume) {
+      const creds = await getDataForSeoCredentials(pb)
+      if (creds) {
+        try {
+          await backfillMissingRankKeywordVolumes(pb, creds, list)
+        } catch (e) {
+          console.error('[rank-tracking] volume backfill failed', e)
+        }
       }
-    })()
+    }
   }
 
   const sorted = [...list].sort((a, b) => {
@@ -101,7 +104,15 @@ export default defineEventHandler(async (event) => {
     return a.keyword.localeCompare(b.keyword)
   })
 
-  const { maxKeywords, plan } = await getRankTrackingKeywordLimitContext(pb, userId, sorted.length)
+  let maxKeywords = Math.min(100, Math.max(sorted.length, 5))
+  let plan: Awaited<ReturnType<typeof getRankTrackingKeywordLimitContext>>['plan'] = 'comped'
+  try {
+    const limits = await getRankTrackingKeywordLimitContext(pb, userId, sorted.length)
+    maxKeywords = limits.maxKeywords
+    plan = limits.plan
+  } catch (e) {
+    console.error('[rank-tracking] keyword limit lookup failed', e)
+  }
   const creds = await getDataForSeoCredentials(pb)
   const dataForSeoConfigured = !!creds
 

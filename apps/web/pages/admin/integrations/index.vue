@@ -187,52 +187,58 @@
       <form class="mt-8 space-y-6 rounded-xl border border-surface-200 bg-white p-6 shadow-sm" @submit.prevent="saveDataForSeo">
         <h2 class="text-lg font-semibold text-surface-900">DataForSEO (SERP, rank tracking, backlinks, keyword volume)</h2>
         <p class="text-sm text-surface-500">
-          Used for Rank tracking (Google Organic SERP API) and keyword search volume with the same API login. The
-          <strong>Backlinks API</strong> is a separate DataForSEO product — enable it under
-          <a href="https://app.dataforseo.com/backlinks-subscription" target="_blank" rel="noopener" class="text-primary-600 underline">Plans → Backlinks</a>
-          or backlinks refresh will return “Access denied.” Get credentials from
-          <a href="https://app.dataforseo.com/api-access" target="_blank" rel="noopener" class="text-primary-600 underline">DataForSEO API Access</a>.
-          Rank tracking monthly volume uses the
-          <a
-            href="https://docs.dataforseo.com/v3/keywords_data/google_ads/search_volume/live/"
-            target="_blank"
-            rel="noopener"
-            class="text-primary-600 underline"
-            >Keywords Data → Google Ads search volume (Live)</a>
-          endpoint (immediate results; billed per request).
-          Use your account email as login and the API password shown there (not your account password).
+          Used for rank tracking (Google Organic SERP Live), US keyword volume, and optional products (Backlinks, Labs,
+          AI visibility) with the <strong>same API login + API code</strong>. Sign in to the DataForSEO dashboard with your
+          normal account, then open
+          <a href="https://app.dataforseo.com/api-access" target="_blank" rel="noopener" class="text-primary-600 underline">API Access</a>:
+          use the <strong>API login</strong> (often <code class="text-xs">admin@vma.agency</code>) and the generated
+          <strong>API code</strong> — not your dashboard sign-in password. The app sends them as HTTP Basic auth on every request
+          (DataForSEO’s current method).
         </p>
         <div>
-          <label for="dataforseo_login" class="mb-1 block text-sm font-medium text-surface-700">Login (email)</label>
+          <label for="dataforseo_login" class="mb-1 block text-sm font-medium text-surface-700">API login</label>
           <input
             id="dataforseo_login"
             v-model="dataforseoForm.login"
             type="text"
             autocomplete="off"
             class="w-full rounded-lg border border-surface-200 bg-white px-3 py-2 text-surface-900 shadow-sm ring-1 ring-transparent transition focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20"
-            placeholder="your@email.com"
+            placeholder="admin@vma.agency"
           />
         </div>
         <div>
-          <label for="dataforseo_password" class="mb-1 block text-sm font-medium text-surface-700">API password</label>
+          <label for="dataforseo_password" class="mb-1 block text-sm font-medium text-surface-700">API code</label>
           <input
             id="dataforseo_password"
             v-model="dataforseoForm.password"
             type="password"
             autocomplete="off"
             class="w-full rounded-lg border border-surface-200 bg-white px-3 py-2 text-surface-900 shadow-sm ring-1 ring-transparent transition focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20"
-            placeholder="Leave blank to keep existing"
+            placeholder="From API Access — leave blank to keep existing"
           />
         </div>
         <p v-if="dataforseoError" class="text-sm text-red-600">{{ dataforseoError }}</p>
         <p v-if="dataforseoSuccess" class="text-sm text-green-600">DataForSEO credentials saved.</p>
-        <button
-          type="submit"
-          :disabled="dataforseoSaving"
-          class="rounded-lg bg-primary-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-primary-500 disabled:opacity-50"
-        >
-          {{ dataforseoSaving ? 'Saving…' : 'Save DataForSEO' }}
-        </button>
+        <p v-if="dataforseoTestMessage" class="text-sm" :class="dataforseoTestOk ? 'text-green-600' : 'text-red-600'">
+          {{ dataforseoTestMessage }}
+        </p>
+        <div class="flex flex-wrap gap-2">
+          <button
+            type="button"
+            class="rounded-lg border border-surface-300 bg-white px-4 py-2.5 text-sm font-semibold text-surface-800 shadow-sm transition hover:bg-surface-50 disabled:opacity-50"
+            :disabled="dataforseoTesting"
+            @click="testDataForSeo"
+          >
+            {{ dataforseoTesting ? 'Testing…' : 'Test connection' }}
+          </button>
+          <button
+            type="submit"
+            :disabled="dataforseoSaving"
+            class="rounded-lg bg-primary-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-primary-500 disabled:opacity-50"
+          >
+            {{ dataforseoSaving ? 'Saving…' : 'Save DataForSEO' }}
+          </button>
+        </div>
       </form>
 
       <form class="mt-8 space-y-6 rounded-xl border border-surface-200 bg-white p-6 shadow-sm" @submit.prevent="saveAccuWeather">
@@ -403,6 +409,9 @@ const whoisSaving = ref(false)
 const whoisError = ref('')
 const whoisSuccess = ref(false)
 const dataforseoSaving = ref(false)
+const dataforseoTesting = ref(false)
+const dataforseoTestMessage = ref('')
+const dataforseoTestOk = ref(false)
 const dataforseoError = ref('')
 const dataforseoSuccess = ref(false)
 const accuweatherSaving = ref(false)
@@ -558,9 +567,41 @@ async function saveWhois() {
   }
 }
 
+async function testDataForSeo() {
+  dataforseoTestMessage.value = ''
+  dataforseoTestOk.value = false
+  dataforseoError.value = ''
+  dataforseoTesting.value = true
+  try {
+    const res = await $fetch<{ ok?: boolean; message?: string; balanceUsd?: number; apiLogin?: string }>(
+      '/api/admin/settings/dataforseo/test',
+      {
+        method: 'POST',
+        body: {
+          login: dataforseoForm.value.login,
+          password: dataforseoForm.value.password,
+        },
+        headers: authHeaders(),
+      },
+    )
+    dataforseoTestOk.value = true
+    const parts = [res.message ?? 'Connection OK.']
+    if (typeof res.balanceUsd === 'number') parts.push(`Balance: $${res.balanceUsd.toFixed(2)}.`)
+    if (res.apiLogin) parts.push(`API login on file: ${res.apiLogin}.`)
+    dataforseoTestMessage.value = parts.join(' ')
+  } catch (e: unknown) {
+    const err = e as { data?: { message?: string }; message?: string }
+    dataforseoTestOk.value = false
+    dataforseoTestMessage.value = err?.data?.message ?? err?.message ?? 'Test failed.'
+  } finally {
+    dataforseoTesting.value = false
+  }
+}
+
 async function saveDataForSeo() {
   dataforseoError.value = ''
   dataforseoSuccess.value = false
+  dataforseoTestMessage.value = ''
   dataforseoSaving.value = true
   try {
     await $fetch('/api/admin/settings/dataforseo', {
