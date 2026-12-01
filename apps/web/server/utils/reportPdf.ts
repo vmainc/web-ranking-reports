@@ -1,4 +1,5 @@
 import { createPdfToken } from '~/server/utils/pdfToken'
+import { getPdfRenderBaseUrl } from '~/server/utils/pdfRenderBaseUrl'
 import { getUserPlan, getUsageLimits } from '~/server/services/subscriptions'
 import { getAdminPb, adminAuth } from '~/server/utils/pbServer'
 import { extractPocketBaseRelationId } from '~/server/utils/workspace'
@@ -25,7 +26,8 @@ export async function generateReportPdfBuffer(opts: GenerateReportPdfOpts): Prom
   const range = opts.rangePreset || 'last_28_days'
   const compare = opts.comparePreset !== 'none' ? 'previous_period' : 'none'
   const fullReport = !!opts.fullReport
-  const appUrl = opts.appUrl.replace(/\/+$/, '')
+  const publicAppUrl = opts.appUrl.replace(/\/+$/, '')
+  const renderBase = getPdfRenderBaseUrl(publicAppUrl)
 
   const reportIdTrimmed = typeof opts.reportId === 'string' ? opts.reportId.trim() : ''
   if (fullReport && !reportIdTrimmed) {
@@ -53,16 +55,11 @@ export async function generateReportPdfBuffer(opts: GenerateReportPdfOpts): Prom
   if (forceBranding) q.set('force_wrr_branding', '1')
   if (disableWhiteLabel) q.set('disable_white_label', '1')
   const reportUrl = fullReport
-    ? (() => {
-        q.set('reportId', reportIdTrimmed)
-        // Use the site-level full-report route so pdf_token guest flow can redirect safely.
-        // Direct /reports/:id/preview can render login for background cron jobs with no auth token.
-        return `${appUrl}/sites/${opts.siteId}/full-report?${q.toString()}`
-      })()
+    ? `${renderBase}/reports/${encodeURIComponent(reportIdTrimmed)}/preview?${q.toString()}`
     : (() => {
         q.set('range', range)
         q.set('compare', compare)
-        return `${appUrl}/sites/${opts.siteId}/report?${q.toString()}`
+        return `${renderBase}/sites/${opts.siteId}/report?${q.toString()}`
       })()
 
   let browser: import('playwright').Browser | null = null
@@ -114,6 +111,11 @@ export async function generateReportPdfBuffer(opts: GenerateReportPdfOpts): Prom
           }),
       )
     }
+    const pageUrl = page.url()
+    if (/\/auth\/login|\/login(?:\?|$)/i.test(pageUrl)) {
+      throw new Error('PDF capture hit the login page — pdf_token was not accepted (check STATE_SIGNING_SECRET and PDF_RENDER_BASE_URL).')
+    }
+
     const pdfBuffer = await page.pdf({
       format: 'A4',
       printBackground: true,
@@ -122,8 +124,11 @@ export async function generateReportPdfBuffer(opts: GenerateReportPdfOpts): Prom
     await browser.close()
     browser = null
 
+    const buf = Buffer.from(pdfBuffer)
+    assertReportPdfBuffer(buf)
+
     const filename = fullReport ? 'full-report.pdf' : 'analytics-report.pdf'
-    return { buffer: Buffer.from(pdfBuffer), filename }
+    return { buffer: buf, filename }
   } catch (e) {
     if (browser) await browser.close().catch(() => {})
     const msg = e instanceof Error ? e.message : String(e)
@@ -133,5 +138,16 @@ export async function generateReportPdfBuffer(opts: GenerateReportPdfOpts): Prom
       ? ' Server may be missing Chromium (e.g. in Docker). Install with: npx playwright install chromium.'
       : ''
     throw createError({ statusCode: 502, message: `PDF export failed: ${msg}${hint}` })
+  }
+}
+
+function assertReportPdfBuffer(buf: Buffer): void {
+  const text = buf.toString('latin1')
+  if (
+    /Sign in[\s\S]{0,120}password/i.test(text) ||
+    /you@example\.com/i.test(text) ||
+    /Use your email and password to access your account/i.test(text)
+  ) {
+    throw new Error('PDF capture rendered the login screen instead of the report')
   }
 }
