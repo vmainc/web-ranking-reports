@@ -134,6 +134,31 @@ describe('selectOrganicDomainMatches', () => {
     expect(selectOrganicDomainMatches(items, 'example.com')).toHaveLength(0)
   })
 
+  it('matches nested related_result rows under another organic', () => {
+    const items = [
+      {
+        type: 'organic' as const,
+        rank_group: 4,
+        rank_absolute: 8,
+        domain: 'aggregator.com',
+        url: 'https://aggregator.com/list',
+        related_result: [
+          {
+            type: 'related_result',
+            rank_group: 5,
+            rank_absolute: 9,
+            domain: 'example.com',
+            url: 'https://www.example.com/service',
+            title: 'Our service',
+          },
+        ],
+      },
+    ]
+    const matches = selectOrganicDomainMatches(items, 'example.com')
+    expect(matches).toHaveLength(1)
+    expect(matches[0]!.organicPosition).toBe(5)
+  })
+
   it('matches via breadcrumb when url/domain are google.com wrappers', () => {
     const items = [
       {

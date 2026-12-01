@@ -116,6 +116,33 @@ type OrganicSerpItem = {
   website_name?: string
   title?: string
   description?: string
+  related_result?: OrganicSerpItem[]
+}
+
+const ORGANIC_RANK_ITEM_TYPES = new Set(['organic', 'featured_snippet'])
+
+/**
+ * DataForSEO can nest indented results under `related_result` on a parent organic row.
+ * Flatten those rows so domain matching sees the same URLs the SERP shows.
+ */
+export function flattenOrganicRankItems(items: OrganicSerpItem[]): OrganicSerpItem[] {
+  const out: OrganicSerpItem[] = []
+  for (const item of items) {
+    const type = typeof item.type === 'string' ? item.type : ''
+    if (ORGANIC_RANK_ITEM_TYPES.has(type)) {
+      out.push(item)
+    }
+    const nested = item.related_result
+    if (!Array.isArray(nested)) continue
+    for (const child of nested) {
+      if (!child || typeof child !== 'object') continue
+      const childType = typeof child.type === 'string' ? child.type : 'organic'
+      if (ORGANIC_RANK_ITEM_TYPES.has(childType) || childType === 'related_result') {
+        out.push({ ...child, type: childType === 'related_result' ? 'organic' : childType })
+      }
+    }
+  }
+  return out
 }
 
 /**
@@ -163,8 +190,9 @@ export function selectOrganicDomainMatches<T extends OrganicSerpItem>(
   }
 > {
   const matches: Array<T & { matchHost: string; organicPosition: number }> = []
-  for (const item of items) {
-    if (item.type !== 'organic') continue
+  for (const item of flattenOrganicRankItems(items)) {
+    const type = typeof item.type === 'string' ? item.type : ''
+    if (!ORGANIC_RANK_ITEM_TYPES.has(type)) continue
     const { matched, matchHost } = serpItemMatchesTrackedDomain(item, trackedDomain, options)
     if (!matched) continue
     const organicPosition =

@@ -244,9 +244,34 @@ interface SerpTaskResult {
   status_message?: string
   se_results_count?: number
   items_count?: number
+  pages_count?: number
   location_code?: number
   language_code?: string
   check_url?: string
+}
+
+/**
+ * True when the response likely contains the full depth we requested (and paid for),
+ * even if only a handful of rows are `type: organic` (local/AI-heavy SERPs).
+ */
+export function serpDepthCrawlLooksComplete(
+  firstResult: SerpTaskResult | undefined,
+  requestedDepth: number,
+  itemsReturned: number,
+): boolean {
+  if (requestedDepth <= 0) return false
+  const itemsCount = typeof firstResult?.items_count === 'number' ? firstResult.items_count : itemsReturned
+  if (itemsReturned >= requestedDepth || itemsCount >= requestedDepth) return true
+
+  const requestedPages = Math.max(1, Math.ceil(requestedDepth / 10))
+  const pagesCount = typeof firstResult?.pages_count === 'number' ? firstResult.pages_count : null
+  if (pagesCount != null && pagesCount >= requestedPages) return true
+
+  const seTotal = firstResult?.se_results_count
+  if (typeof seTotal === 'number' && seTotal > 0 && itemsReturned >= Math.min(requestedDepth, seTotal)) {
+    return true
+  }
+  return false
 }
 
 interface SerpResponse {
@@ -521,8 +546,11 @@ export function parseSerpRankResponse(
 
   // No domain matches.
   // With API target filter (diagnose only), empty ⇒ not in crawl depth.
-  // Production full-SERP path requires enough organic rows before claiming absence.
-  if (!args.usedApiTargetFilter && organicItems.length < MIN_ORGANIC_FOR_CONFIDENT_ABSENCE) {
+  // Full-SERP path: confirm absence when we have enough organic rows OR the paid depth crawl finished
+  // (local/AI-heavy SERPs often return <20 organic rows inside a full depth=100 response).
+  const crawlComplete = serpDepthCrawlLooksComplete(firstResult, args.depth, items.length)
+  const enoughOrganics = organicItems.length >= MIN_ORGANIC_FOR_CONFIDENT_ABSENCE
+  if (!args.usedApiTargetFilter && !enoughOrganics && !crawlComplete) {
     const debug: RankingCheckDebugMeta = {
       ...debugBase,
       rankingStatus: 'incomplete',
@@ -533,7 +561,7 @@ export function parseSerpRankResponse(
         fetchedAt: args.fetchedAt,
         rankingStatus: 'incomplete',
         errorType: 'incomplete',
-        error: `Incomplete SERP: only ${organicItems.length} organic results (need ≥${MIN_ORGANIC_FOR_CONFIDENT_ABSENCE} to confirm absence within top ${args.depth})`,
+        error: `Incomplete SERP: only ${organicItems.length} organic results and depth crawl may be partial (need ≥${MIN_ORGANIC_FOR_CONFIDENT_ABSENCE} organics or a full depth-${args.depth} response)`,
         serpSummary,
       }),
       debug,
@@ -611,6 +639,8 @@ export function buildSerpLiveTaskBody(args: {
   useApiTargetFilter?: boolean
 }): Record<string, unknown>[] {
   const useTarget = args.useApiTargetFilter === true && !!args.dataForSeoTarget
+  const depth = Math.min(Math.max(args.depth, 1), 200)
+  const max_crawl_pages = Math.min(100, Math.max(1, Math.ceil(depth / 10)))
   return [
     {
       keyword: args.keyword,
@@ -619,7 +649,8 @@ export function buildSerpLiveTaskBody(args: {
       language_code: args.languageCode,
       device: args.device,
       os: args.os,
-      depth: args.depth,
+      depth,
+      max_crawl_pages,
     },
   ]
 }
