@@ -2,6 +2,7 @@ import { mkdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { Plugin } from 'vite'
+import { NUXT_ASSET_RETRY_INLINE_SCRIPT } from './utils/nuxtAssetRetryInlineScript'
 
 /**
  * Schema dir + stubs: see `modules/wrr-ensure-nuxt-schema-paths.ts` (runs at `schema:beforeWrite` / `build:before`).
@@ -168,6 +169,7 @@ export default defineNuxtConfig({
         },
       ],
       script: [
+        { children: NUXT_ASSET_RETRY_INLINE_SCRIPT },
         {
           children:
             "(function(){try{var t=localStorage.getItem('wrr-app-theme');var r=document.documentElement;r.classList.remove('app-theme-light','app-theme-dark','app-light','app-dark');if(t==='light'){r.classList.add('app-theme-light');document.body.classList.add('bg-surface-50','text-surface-800');}else{r.classList.add('app-theme-dark');}}catch(e){}})();",
