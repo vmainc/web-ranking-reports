@@ -43,6 +43,30 @@ export default defineNuxtConfig({
   experimental: {
     // Inline head script handles post-deploy chunk recovery; dual reload fights Cloudflare/origin blips.
     emitRouteChunkError: false,
+    // Cloudflare answers `rel=prefetch` / Speculation Rules with 503 (cf-speculation-refused). Real chunk GETs are 200.
+    crossOriginPrefetch: false,
+    defaults: {
+      nuxtLink: {
+        prefetch: false,
+      },
+    },
+  },
+  hooks: {
+    // Avoid `<link rel="prefetch" as="script" href="/_nuxt/*">` in HTML (Cloudflare 503 noise; not required for loads).
+    'build:manifest'(manifest) {
+      for (const key of Object.keys(manifest)) {
+        const entry = manifest[key]
+        if (entry && typeof entry === 'object') entry.dynamicImports = []
+      }
+    },
+    'render:html'(html) {
+      html.head = html.head.filter((tag) => {
+        if (tag.tag !== 'link') return true
+        const rel = tag.attrs?.rel
+        const href = String(tag.attrs?.href ?? '')
+        return !(rel === 'prefetch' && href.includes('/_nuxt/'))
+      })
+    },
   },
   devtools: {
     // Set NUXT_DEVTOOLS=1 or true to enable (Shift+Option+D). Off by default to avoid console noise (style on VueElement, etc.).
