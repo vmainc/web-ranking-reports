@@ -171,6 +171,36 @@ describe('selectOrganicDomainMatches', () => {
     ).toBe('https://www.example.com/services')
   })
 
+  it('canonicalOrganicResultUrl rejects breadcrumb display text with › separators', () => {
+    expect(
+      canonicalOrganicResultUrl({
+        type: 'organic',
+        url: 'https://google.com/goto?url=CAESabc',
+        breadcrumb: 'https://danhigsonattorney.com › bankruptcy-attorney-ventura…',
+        domain: 'danhigsonattorney.com',
+        website_name: 'danhigsonattorney.com',
+      }),
+    ).toBe('https://danhigsonattorney.com')
+  })
+
+  it('matches breadcrumb display text with › separators', () => {
+    const items = [
+      {
+        type: 'organic' as const,
+        rank_group: 1,
+        rank_absolute: 4,
+        domain: 'google.com',
+        url: 'https://google.com/goto?url=CAESabc',
+        breadcrumb: 'https://rileyaba.com › aba-therapy-kansas-city',
+        website_name: 'Riley ABA',
+        title: 'ABA Therapy in Kansas City',
+      },
+    ]
+    const matches = selectOrganicDomainMatches(items, 'rileyaba.com')
+    expect(matches).toHaveLength(1)
+    expect(matches[0]!.organicPosition).toBe(1)
+    expect(matches[0]!.matchHost).toBe('rileyaba.com')
+  })
   it('matches via breadcrumb when url/domain are google.com wrappers', () => {
     const items = [
       {

@@ -11,6 +11,7 @@ import {
   buildDataForSeoTarget,
   normalizeRankingHostname,
   canonicalOrganicResultUrl,
+  selectLocalPackSiteBrandMatch,
   selectOrganicDomainMatches,
 } from '~/server/utils/rankingDomain'
 import type { RankingCheckStatus } from '~/server/utils/rankingStatus'
@@ -134,6 +135,8 @@ export interface FetchSerpRankOptions {
   includeDebug?: boolean
   /** Attach a sanitized slice of the raw DataForSEO response (dev/diagnose only). */
   requestRawDebug?: boolean
+  /** PocketBase site name — used to match local pack when organic URLs are google.com/goto wrappers. */
+  siteDisplayName?: string
 }
 
 /** Normalize domain for DataForSEO Labs/backlinks target: bare host, no protocol/www/path. */
@@ -403,6 +406,7 @@ export function parseSerpRankResponse(
     durationMs: number
     includeDebug?: boolean
     requestRawDebug?: boolean
+    siteDisplayName?: string
   },
 ): SerpRankResult {
   const baseDebug = (): RankingCheckDebugMeta => ({
@@ -540,6 +544,32 @@ export function parseSerpRankResponse(
         serpType: best.type ?? 'organic',
         rankingStatus: 'ranked',
         additionalMatches: additionalMatches.length ? additionalMatches : undefined,
+        serpSummary,
+      },
+      debug,
+    )
+  }
+
+  // No organic domain match — try local pack title (common on local-intent keywords when organics use goto URLs).
+  const localPack = selectLocalPackSiteBrandMatch(items, args.siteDisplayName ?? '')
+  if (localPack) {
+    const debug: RankingCheckDebugMeta = {
+      ...debugBase,
+      selectedRank: localPack.position,
+      selectedUrl: null,
+      rankingStatus: 'ranked',
+    }
+    return finish(
+      {
+        position: localPack.position,
+        rankAbsolute: localPack.rankAbsolute,
+        url: '',
+        title: localPack.title,
+        description: localPack.phone ? `Local pack · ${localPack.phone}` : 'Local pack',
+        domain: args.normalizedHostname,
+        fetchedAt: args.fetchedAt,
+        serpType: 'local_pack',
+        rankingStatus: 'ranked',
         serpSummary,
       },
       debug,
@@ -815,6 +845,7 @@ export async function fetchSerpRank(
     durationMs: Date.now() - started,
     includeDebug: options?.includeDebug,
     requestRawDebug: options?.requestRawDebug,
+    siteDisplayName: options?.siteDisplayName,
   })
 }
 
