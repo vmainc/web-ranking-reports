@@ -1,11 +1,12 @@
 /**
  * After deploy, an open tab can reference stale hashed `/_nuxt/*` URLs (404/503) and break navigation.
- * One hard reload usually fixes it; this does that automatically once per session.
+ * Hard-reload with cache-bust up to a few times while the new container comes up.
  */
 export default defineNuxtPlugin((nuxtApp) => {
   if (import.meta.dev) return
 
-  const KEY = 'wrr-nuxt-asset-reload-once'
+  const KEY = 'wrr-nuxt-asset-reload-attempts'
+  const MAX_ATTEMPTS = 4
 
   nuxtApp.hook('app:mounted', () => {
     window.setTimeout(() => {
@@ -14,19 +15,27 @@ export default defineNuxtPlugin((nuxtApp) => {
       } catch {
         /* ignore */
       }
-    }, 3000)
+    }, 5000)
   })
 
   function maybeReload(url: string) {
     if (!url.includes('/_nuxt/')) return
+    let attempts = 0
     try {
-      if (sessionStorage.getItem(KEY)) return
-      sessionStorage.setItem(KEY, '1')
+      attempts = Number.parseInt(sessionStorage.getItem(KEY) || '0', 10) || 0
+      if (attempts >= MAX_ATTEMPTS) return
+      sessionStorage.setItem(KEY, String(attempts + 1))
     } catch {
       return
     }
-    console.warn('[app] Stale Nuxt asset after deploy (missing chunk). Reloading once…', url)
-    window.location.href = window.location.href.split('#')[0]
+    console.warn(
+      `[app] Stale or unavailable Nuxt asset (${attempts + 1}/${MAX_ATTEMPTS}). Reloading…`,
+      url,
+    )
+    const path = window.location.pathname
+    const hash = window.location.hash
+    const bust = `__r=${Date.now()}`
+    window.location.replace(`${path}?${bust}${hash}`)
   }
 
   window.addEventListener(

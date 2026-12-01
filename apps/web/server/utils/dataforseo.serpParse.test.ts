@@ -174,6 +174,7 @@ describe('parseSerpRankResponse', () => {
     )
     expect(result.rankingStatus).toBe('ranked')
     expect(result.position).toBe(6)
+    expect(result.url).toBe('https://example.com/page')
   })
 
   it('preserves location code through the pipeline', () => {

@@ -3,6 +3,7 @@ import {
   normalizeRankingHostname,
   hostsMatch,
   buildDataForSeoTarget,
+  canonicalOrganicResultUrl,
   selectOrganicDomainMatches,
 } from '~/server/utils/rankingDomain'
 
@@ -157,6 +158,17 @@ describe('selectOrganicDomainMatches', () => {
     const matches = selectOrganicDomainMatches(items, 'example.com')
     expect(matches).toHaveLength(1)
     expect(matches[0]!.organicPosition).toBe(5)
+  })
+
+  it('canonicalOrganicResultUrl prefers breadcrumb over google goto wrapper', () => {
+    expect(
+      canonicalOrganicResultUrl({
+        type: 'organic',
+        url: 'https://google.com/goto?url=CAESabc',
+        breadcrumb: 'https://www.example.com/services',
+        domain: 'google.com',
+      }),
+    ).toBe('https://www.example.com/services')
   })
 
   it('matches via breadcrumb when url/domain are google.com wrappers', () => {

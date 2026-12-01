@@ -149,6 +149,40 @@ export function flattenOrganicRankItems(items: OrganicSerpItem[]): OrganicSerpIt
  * Host hints for one organic row. DataForSEO often wraps results in google.com/goto URLs;
  * the destination host usually appears in breadcrumb / website_name.
  */
+function isGoogleSerpRedirectUrl(url: string): boolean {
+  try {
+    const u = new URL(url.startsWith('http') ? url : `https://${url}`)
+    const host = u.hostname.replace(/^www\./, '').toLowerCase()
+    if (host !== 'google.com') return false
+  return u.pathname === '/url' || u.pathname.startsWith('/url/') || u.pathname === '/goto' || u.pathname.startsWith('/goto/')
+  } catch {
+    return false
+  }
+}
+
+/** Prefer a real landing URL when DataForSEO returns a google.com redirect wrapper. */
+export function canonicalOrganicResultUrl(item: OrganicSerpItem): string {
+  const raw = typeof item.url === 'string' ? item.url.trim() : ''
+  if (raw && !isGoogleSerpRedirectUrl(raw)) return raw
+
+  for (const hint of [item.breadcrumb, item.website_name]) {
+    const s = typeof hint === 'string' ? hint.trim() : ''
+    if (!s) continue
+    if (s.startsWith('http') && !isGoogleSerpRedirectUrl(s)) return s
+    if (/^[a-z0-9.-]+\.[a-z]{2,}/i.test(s) && !s.includes(' ')) {
+      return s.startsWith('http') ? s : `https://${s}`
+    }
+  }
+
+  const fromDomain = typeof item.domain === 'string' ? item.domain.trim() : ''
+  if (fromDomain && !isGoogleSerpRedirectUrl(fromDomain)) {
+    const host = normalizeRankingHostname(fromDomain)
+    if (host && host !== 'google.com') return `https://${host}/`
+  }
+
+  return raw
+}
+
 export function organicSerpItemHostHints(item: OrganicSerpItem): string[] {
   const candidates = [item.url, item.breadcrumb, item.website_name, item.domain]
   const seen = new Set<string>()

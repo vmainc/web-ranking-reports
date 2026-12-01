@@ -10,6 +10,7 @@ import type PocketBase from 'pocketbase'
 import {
   buildDataForSeoTarget,
   normalizeRankingHostname,
+  canonicalOrganicResultUrl,
   selectOrganicDomainMatches,
 } from '~/server/utils/rankingDomain'
 import type { RankingCheckStatus } from '~/server/utils/rankingStatus'
@@ -520,17 +521,18 @@ export function parseSerpRankResponse(
       url: m.url ?? '',
       title: m.title,
     }))
+    const resolvedUrl = canonicalOrganicResultUrl(best)
     const debug: RankingCheckDebugMeta = {
       ...debugBase,
       selectedRank: best.organicPosition,
-      selectedUrl: best.url ?? null,
+      selectedUrl: resolvedUrl || null,
       rankingStatus: 'ranked',
     }
     return finish(
       {
         position: best.organicPosition,
         rankAbsolute: best.rank_absolute ?? 0,
-        url: best.url ?? '',
+        url: resolvedUrl,
         title: best.title ?? '',
         description: best.description ?? null,
         domain: best.domain ?? best.matchHost ?? args.normalizedHostname,
