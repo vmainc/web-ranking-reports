@@ -21,9 +21,9 @@ export default defineEventHandler(async (event) => {
 
   const pb = getAdminPb()
   await adminAuth(pb)
-  await assertSiteAccess(pb, siteId, userId, false)
-  const site = await pb.collection('sites').getOne(siteId)
-  const config = normalizeSiteRankTrackingConfig(site.rank_tracking_config)
+  const { site } = await assertSiteAccess(pb, siteId, userId, false)
+  const siteRow = site as { rank_tracking_config?: unknown }
+  const config = normalizeSiteRankTrackingConfig(siteRow.rank_tracking_config)
   const context = siteRankConfigToContext(config)
   return {
     config,
