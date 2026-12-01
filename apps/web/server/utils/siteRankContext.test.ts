@@ -175,7 +175,7 @@ describe('full SERP incomplete vs not ranked', () => {
     const result = parseSerpRankResponse(
       {
         status_code: 20000,
-        tasks: [{ status_code: 20000, result: [{ items }] }],
+        tasks: [{ status_code: 20000, result: [{ items, items_count: items.length, pages_count: 1 }] }],
       } as Parameters<typeof parseSerpRankResponse>[0],
       makeArgs(),
     )

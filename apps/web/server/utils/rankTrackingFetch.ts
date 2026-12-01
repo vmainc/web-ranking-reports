@@ -374,9 +374,9 @@ export async function runRankFetchForSite(
     return { updated: 0, results: [], context: ctx }
   }
 
-  /** DataForSEO Live SERP: ~12/min typical; 2s gap reduces api_error / incomplete on bulk refresh. */
-  const SERP_REQUEST_GAP_MS = 2000
-  const SERP_RETRY_GAP_MS = 3500
+  /** DataForSEO Live SERP: ~12/min typical; 3s gap reduces api_error on bulk refresh. */
+  const SERP_REQUEST_GAP_MS = 3000
+  const SERP_RETRY_GAP_MS = 4500
 
   const results: RankFetchRowResult[] = []
   for (const row of keywords) {
@@ -391,7 +391,7 @@ export async function runRankFetchForSite(
         useApiTargetFilter: false as const,
       }
       let result = await fetchSerpRank(credentials, row.keyword, dom, fetchOpts)
-      const allowSerpRetry = process.env.RANK_TRACKING_SERP_RETRY === 'true'
+      const allowSerpRetry = process.env.RANK_TRACKING_SERP_RETRY !== 'false'
       const rateLimited =
         /rate limit|too many|4020[29]|429/i.test(String(result.error || ''))
       if (

@@ -116,12 +116,73 @@ type OrganicSerpItem = {
   website_name?: string
   title?: string
   description?: string
+  related_result?: OrganicSerpItem[]
+}
+
+const ORGANIC_RANK_ITEM_TYPES = new Set(['organic', 'featured_snippet'])
+
+/**
+ * DataForSEO can nest indented results under `related_result` on a parent organic row.
+ * Flatten those rows so domain matching sees the same URLs the SERP shows.
+ */
+export function flattenOrganicRankItems(items: OrganicSerpItem[]): OrganicSerpItem[] {
+  const out: OrganicSerpItem[] = []
+  for (const item of items) {
+    const type = typeof item.type === 'string' ? item.type : ''
+    if (ORGANIC_RANK_ITEM_TYPES.has(type)) {
+      out.push(item)
+    }
+    const nested = item.related_result
+    if (!Array.isArray(nested)) continue
+    for (const child of nested) {
+      if (!child || typeof child !== 'object') continue
+      const childType = typeof child.type === 'string' ? child.type : 'organic'
+      if (ORGANIC_RANK_ITEM_TYPES.has(childType) || childType === 'related_result') {
+        out.push({ ...child, type: childType === 'related_result' ? 'organic' : childType })
+      }
+    }
+  }
+  return out
 }
 
 /**
  * Host hints for one organic row. DataForSEO often wraps results in google.com/goto URLs;
  * the destination host usually appears in breadcrumb / website_name.
  */
+function isGoogleSerpRedirectUrl(url: string): boolean {
+  try {
+    const u = new URL(url.startsWith('http') ? url : `https://${url}`)
+    const host = u.hostname.replace(/^www\./, '').toLowerCase()
+    if (host !== 'google.com') return false
+  return u.pathname === '/url' || u.pathname.startsWith('/url/') || u.pathname === '/goto' || u.pathname.startsWith('/goto/')
+  } catch {
+    return false
+  }
+}
+
+/** Prefer a real landing URL when DataForSEO returns a google.com redirect wrapper. */
+export function canonicalOrganicResultUrl(item: OrganicSerpItem): string {
+  const raw = typeof item.url === 'string' ? item.url.trim() : ''
+  if (raw && !isGoogleSerpRedirectUrl(raw)) return raw
+
+  for (const hint of [item.breadcrumb, item.website_name]) {
+    const s = typeof hint === 'string' ? hint.trim() : ''
+    if (!s) continue
+    if (s.startsWith('http') && !isGoogleSerpRedirectUrl(s)) return s
+    if (/^[a-z0-9.-]+\.[a-z]{2,}/i.test(s) && !s.includes(' ')) {
+      return s.startsWith('http') ? s : `https://${s}`
+    }
+  }
+
+  const fromDomain = typeof item.domain === 'string' ? item.domain.trim() : ''
+  if (fromDomain && !isGoogleSerpRedirectUrl(fromDomain)) {
+    const host = normalizeRankingHostname(fromDomain)
+    if (host && host !== 'google.com') return `https://${host}/`
+  }
+
+  return raw
+}
+
 export function organicSerpItemHostHints(item: OrganicSerpItem): string[] {
   const candidates = [item.url, item.breadcrumb, item.website_name, item.domain]
   const seen = new Set<string>()
@@ -163,8 +224,9 @@ export function selectOrganicDomainMatches<T extends OrganicSerpItem>(
   }
 > {
   const matches: Array<T & { matchHost: string; organicPosition: number }> = []
-  for (const item of items) {
-    if (item.type !== 'organic') continue
+  for (const item of flattenOrganicRankItems(items)) {
+    const type = typeof item.type === 'string' ? item.type : ''
+    if (!ORGANIC_RANK_ITEM_TYPES.has(type)) continue
     const { matched, matchHost } = serpItemMatchesTrackedDomain(item, trackedDomain, options)
     if (!matched) continue
     const organicPosition =

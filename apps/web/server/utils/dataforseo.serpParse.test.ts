@@ -79,18 +79,43 @@ describe('parseSerpRankResponse', () => {
     expect(result.errorType).toBe('not_ranked')
   })
 
-  it('marks incomplete (not not_ranked) when full SERP has too few organics', () => {
+  it('marks incomplete (not not_ranked) when full SERP has too few organics and crawl is partial', () => {
     const few = Array.from({ length: MIN_ORGANIC_FOR_CONFIDENT_ABSENCE - 1 }, (_, i) =>
       organic(i + 1, `https://other.com/${i}`, 'other.com'),
     )
     const data = {
       status_code: 20000,
-      tasks: [{ status_code: 20000, result: [{ items: few }] }],
+      tasks: [{ status_code: 20000, result: [{ items: few, items_count: few.length, pages_count: 1 }] }],
     }
     const result = parseSerpRankResponse(data as Parameters<typeof parseSerpRankResponse>[0], makeArgs({ usedApiTargetFilter: false }))
     expect(result.rankingStatus).toBe('incomplete')
     expect(result.errorType).toBe('incomplete')
     expect(result.error).toMatch(/Incomplete SERP/)
+  })
+
+  it('marks not_ranked when organics are thin but paid depth crawl completed', () => {
+    const few = Array.from({ length: 8 }, (_, i) => organic(i + 1, `https://other.com/${i}`, 'other.com'))
+    const data = {
+      status_code: 20000,
+      tasks: [
+        {
+          status_code: 20000,
+          result: [
+            {
+              items: few,
+              items_count: RANK_TRACKING_SERP_DEPTH,
+              pages_count: 10,
+            },
+          ],
+        },
+      ],
+    }
+    const result = parseSerpRankResponse(
+      data as Parameters<typeof parseSerpRankResponse>[0],
+      makeArgs({ usedApiTargetFilter: false, depth: RANK_TRACKING_SERP_DEPTH }),
+    )
+    expect(result.rankingStatus).toBe('not_ranked_within_tracked_depth')
+    expect(result.error).toBeUndefined()
   })
 
   it('marks api_error on DataForSEO task failure — never not_ranked', () => {
@@ -149,6 +174,7 @@ describe('parseSerpRankResponse', () => {
     )
     expect(result.rankingStatus).toBe('ranked')
     expect(result.position).toBe(6)
+    expect(result.url).toBe('https://example.com/page')
   })
 
   it('preserves location code through the pipeline', () => {
