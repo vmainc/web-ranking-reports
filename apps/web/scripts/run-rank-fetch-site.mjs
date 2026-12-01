@@ -32,16 +32,10 @@ if (!domain) {
 }
 
 const { runRankFetchForSite } = await import('../server/utils/rankTrackingFetch.ts')
-const { getAdminPb, adminAuth } = await import('../server/utils/pbServer.ts')
 
-const adminPb = getAdminPb()
-await adminAuth(adminPb)
-
-const ownerId = typeof site.user === 'string' ? site.user : site.user?.id
 console.log(`Fetching ranks for ${site.name} (${domain}), ${siteId}…`)
 
-const { updated, skipReason, results } = await runRankFetchForSite(adminPb, siteId, domain, {
-  userId: ownerId || '',
+const { updated, skipReason, results } = await runRankFetchForSite(pb, siteId, domain, {
   siteRecord: site,
 })
 
