@@ -374,9 +374,10 @@ export async function runRankFetchForSite(
     return { updated: 0, results: [], context: ctx }
   }
 
-  /** DataForSEO Live SERP: ~12/min typical; 3s gap reduces api_error on bulk refresh. */
-  const SERP_REQUEST_GAP_MS = 3000
-  const SERP_RETRY_GAP_MS = 4500
+  /** DataForSEO Live SERP: ~12/min typical; 5s gap reduces transient 40101/40106 on bulk refresh. */
+  const SERP_REQUEST_GAP_MS = 5000
+  const SERP_RETRY_GAP_MS = 12000
+  const SERP_MAX_TRANSIENT_RETRIES = 2
 
   const results: RankFetchRowResult[] = []
   for (const row of keywords) {
@@ -392,19 +393,24 @@ export async function runRankFetchForSite(
       }
       let result = await fetchSerpRank(credentials, row.keyword, dom, fetchOpts)
       const allowSerpRetry = process.env.RANK_TRACKING_SERP_RETRY !== 'false'
-      const errMsg = String(result.error || '')
-      const rateLimited =
-        /rate limit|too many|4020[29]|429/i.test(errMsg)
-      const retryableTaskFailure = /4010[16]|task not found|no results|temporarily|try again/i.test(errMsg)
-      if (
-        allowSerpRetry &&
-        (rateLimited || retryableTaskFailure) &&
-        isTransientRankingFailure(result.rankingStatus) &&
-        !priorHasRanking(row.last_result_json, ctx)
-      ) {
-        await new Promise((r) => setTimeout(r, SERP_RETRY_GAP_MS))
-        const retry = await fetchSerpRank(credentials, row.keyword, dom, fetchOpts)
-        if (!isTransientRankingFailure(retry.rankingStatus)) {
+      const isTransientSeError = (r: typeof result) => {
+        const errMsg = String(r.error || '')
+        return (
+          /rate limit|too many|4020[29]|429/i.test(errMsg) ||
+          /4010[123]|40106|40101|internal se server|partial results|temporarily|try again|resubmit/i.test(
+            errMsg,
+          )
+        )
+      }
+      if (allowSerpRetry && isTransientRankingFailure(result.rankingStatus) && isTransientSeError(result)) {
+        for (let attempt = 0; attempt < SERP_MAX_TRANSIENT_RETRIES; attempt++) {
+          await new Promise((r) => setTimeout(r, SERP_RETRY_GAP_MS))
+          const retry = await fetchSerpRank(credentials, row.keyword, dom, fetchOpts)
+          if (!isTransientRankingFailure(retry.rankingStatus)) {
+            result = retry
+            break
+          }
+          if (!isTransientSeError(retry)) break
           result = retry
         }
       }
