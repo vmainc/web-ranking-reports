@@ -41,4 +41,8 @@ export default defineNuxtPlugin((nuxtApp) => {
     },
     true,
   )
+
+  nuxtApp.hook('app:chunkError', ({ url }) => {
+    if (url) maybeReload(url)
+  })
 })

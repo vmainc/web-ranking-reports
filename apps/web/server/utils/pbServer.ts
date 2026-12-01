@@ -98,6 +98,8 @@ export function getAdminPb(): PocketBase {
   const url = getPbUrl()
   if (!cachedAdminPb || cachedAdminPbUrl !== url) {
     cachedAdminPb = new PocketBase(url)
+    // Parallel Nitro API routes share one admin client; disable PB auto-cancel (else rank list + config → 500).
+    cachedAdminPb.autoCancellation(false)
     cachedAdminPbUrl = url
     adminAuthExpiresAt = 0
   }
