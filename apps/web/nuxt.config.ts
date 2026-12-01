@@ -41,7 +41,8 @@ export default defineNuxtConfig({
    * disable. After deploy, use a normal refresh if tabs look broken.
    */
   experimental: {
-    emitRouteChunkError: 'automatic',
+    // Inline head script handles post-deploy chunk recovery; dual reload fights Cloudflare/origin blips.
+    emitRouteChunkError: false,
   },
   devtools: {
     // Set NUXT_DEVTOOLS=1 or true to enable (Shift+Option+D). Off by default to avoid console noise (style on VueElement, etc.).
@@ -100,6 +101,8 @@ export default defineNuxtConfig({
   },
   runtimeConfig: {
     public: {
+      /** Set at Docker build via NUXT_PUBLIC_BUILD_ID (git SHA). */
+      buildId: process.env.NUXT_PUBLIC_BUILD_ID || 'dev',
       pocketbaseUrl: process.env.NUXT_PUBLIC_POCKETBASE_URL || 'http://127.0.0.1:8090',
       /** Runtime override in Docker: set NUXT_PUBLIC_APP_URL (see infra/docker-compose.yml). */
       appUrl: process.env.NUXT_PUBLIC_APP_URL || process.env.APP_URL || 'http://localhost:3000',
@@ -152,6 +155,7 @@ export default defineNuxtConfig({
     head: {
       title: 'Web Ranking Reports',
       meta: [
+        { name: 'wrr-build-id', content: process.env.NUXT_PUBLIC_BUILD_ID || 'dev' },
         {
           name: 'description',
           content:

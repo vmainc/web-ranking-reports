@@ -27,4 +27,17 @@ window.addEventListener('unhandledrejection',function(e){
   if(m.indexOf('dynamically imported module')<0&&m.indexOf('/_nuxt/')<0)return;
   reload('/_nuxt/');
 });
+function checkHealth(){
+  var meta=document.querySelector('meta[name="wrr-build-id"]');
+  var local=meta&&meta.getAttribute('content');
+  fetch('/api/health',{credentials:'same-origin',cache:'no-store'})
+    .then(function(r){if(!r.ok)throw new Error(String(r.status));return r.json();})
+    .then(function(h){
+      if(!h||!h.build||!local||local==='dev')return;
+      if(h.build!==local)reload('/_nuxt/');
+    })
+    .catch(function(){reload('/_nuxt/');});
+}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',checkHealth);
+else setTimeout(checkHealth,80);
 })();`

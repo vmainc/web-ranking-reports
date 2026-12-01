@@ -37,7 +37,7 @@ if [ "$USE_PREBUILT" = true ]; then
   export WEB_IMAGE WEB_IMAGE_TAG USE_PREBUILT_WEB_IMAGE=true
   echo "Fast deploy: pulling $WEB_IMAGE:$WEB_IMAGE_TAG (no VPS build)..."
   $COMPOSE pull web
-  $COMPOSE up -d --no-build --force-recreate web
+  $COMPOSE up -d --no-build web
 else
   echo "Slow deploy: building web image on VPS (3–5 min)..."
   echo "Tip: enable USE_PREBUILT_WEB_IMAGE=true in infra/.env after GHCR setup (see docs/FAST_DEPLOY.md)."

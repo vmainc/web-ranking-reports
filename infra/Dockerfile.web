@@ -8,8 +8,10 @@ WORKDIR /app
 # Public env used at build time (baked into client bundle)
 ARG NUXT_PUBLIC_POCKETBASE_URL=https://pb.webrankingreports.com
 ARG APP_URL=https://webrankingreports.com
+ARG NUXT_PUBLIC_BUILD_ID=unknown
 ENV NUXT_PUBLIC_POCKETBASE_URL=$NUXT_PUBLIC_POCKETBASE_URL
 ENV APP_URL=$APP_URL
+ENV NUXT_PUBLIC_BUILD_ID=$NUXT_PUBLIC_BUILD_ID
 ENV NODE_ENV=production
 
 COPY apps/web/package*.json ./
@@ -26,6 +28,8 @@ WORKDIR /app
 ENV NODE_ENV=production
 ENV HOST=0.0.0.0
 ENV PORT=3000
+ARG NUXT_PUBLIC_BUILD_ID=unknown
+ENV NUXT_PUBLIC_BUILD_ID=$NUXT_PUBLIC_BUILD_ID
 ENV PLAYWRIGHT_BROWSERS_PATH=/app/.playwright-browsers
 
 COPY --from=builder /app/package*.json ./
