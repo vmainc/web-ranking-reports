@@ -60,6 +60,7 @@ jobs:
           build-args: |
             NUXT_PUBLIC_POCKETBASE_URL=https://pb.webrankingreports.com
             APP_URL=https://webrankingreports.com
+            NUXT_PUBLIC_BUILD_ID=${{ github.sha }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
@@ -105,5 +106,5 @@ jobs:
             echo "Pulling $WEB_IMAGE:$WEB_IMAGE_TAG ..."
             $COMPOSE pull web
             echo "Restarting web (no build) ..."
-            $COMPOSE up -d --no-build --force-recreate web
+            $COMPOSE up -d --no-build web
             echo "Done."
