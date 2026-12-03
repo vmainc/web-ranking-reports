@@ -5,7 +5,7 @@
       <p class="text-lg font-semibold text-slate-800">{{ errorMessage }}</p>
       <p class="mt-3 text-sm text-slate-500">If the page looks broken, hard-refresh or open this link in a new window.</p>
     </div>
-    <div v-else-if="proposal" class="py-6">
+    <div v-else-if="proposal" class="py-8 px-2" style="background: linear-gradient(165deg, #f1f5f9 0%, #e2e8f0 45%, #f8fafc 100%);">
       <ProposalPublicView
         v-show="showBrandedDeck"
         :proposal="proposal"

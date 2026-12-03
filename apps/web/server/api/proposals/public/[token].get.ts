@@ -39,6 +39,7 @@ export default defineEventHandler(async (event) => {
       ;(proposal as { branding_json?: unknown }).branding_json = await loadFrozenBranding(pb, ownerId)
     }
   }
+
   const items = await listProposalItems(pb, proposal.id)
   try {
     return { proposal: toPublicProposalDto(proposal, items) }

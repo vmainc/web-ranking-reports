@@ -11,20 +11,7 @@
       :colors="colors"
     />
 
-    <template v-else>
-      <header class="proposal-public__header" :style="cssVars">
-        <div class="proposal-public__brand">
-          <img v-if="logoUrl" :src="logoUrl" alt="" class="proposal-public__logo" />
-          <div>
-            <p v-if="agencyName" class="proposal-public__agency">{{ agencyName }}</p>
-            <h1 class="proposal-public__title">{{ proposal.title }}</h1>
-          </div>
-        </div>
-      </header>
-      <section v-if="proposal.intro_html" class="proposal-public__section">
-        <div class="proposal-public__prose whitespace-pre-wrap">{{ proposal.intro_html }}</div>
-      </section>
-    </template>
+    <ProposalClassicView v-else :proposal="proposal" />
 
     <section
       v-if="showAccept && canRespond"
@@ -81,6 +68,8 @@ export type PublicProposalDto = {
   branding_json?: {
     name?: string
     logo_url?: string | null
+    address?: string
+    phone?: string
     colors?: { primary?: string; accent?: string; text?: string; surface?: string }
   } | null
   presentation_json?: ProposalDeckPresentation | unknown | null

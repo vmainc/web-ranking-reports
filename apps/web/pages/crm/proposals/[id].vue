@@ -154,6 +154,19 @@
           Choose a service type, add notes, and click <span class="font-medium text-surface-700">Generate proposal</span>.
         </p>
 
+        <section
+          v-if="!presentationDeck && previewPublicProposal && itemRows.length"
+          class="space-y-3 overflow-hidden rounded-xl border border-surface-200 bg-surface-100 p-4 sm:p-5"
+        >
+          <div>
+            <h2 class="text-sm font-semibold uppercase tracking-wide text-surface-500">Classic preview</h2>
+            <p class="mt-1 text-xs text-surface-500">Logo, colors, and section icons — same as the public link when no AI deck is generated.</p>
+          </div>
+          <div class="rounded-xl bg-slate-200/60 py-5 px-2 sm:px-4">
+            <ProposalPublicView :proposal="previewPublicProposal" :show-accept="false" />
+          </div>
+        </section>
+
         <section class="rounded-xl border border-surface-200 bg-white p-5 space-y-3">
           <h2 class="text-sm font-semibold uppercase tracking-wide text-surface-500">Finalize &amp; send</h2>
           <div class="grid gap-3 sm:grid-cols-2">
@@ -268,6 +281,7 @@ import {
   PROPOSAL_ENGAGEMENT_OPTIONS,
   type ProposalEngagementType,
 } from '~/lib/proposalEngagement'
+import type { PublicProposalDto } from '~/components/crm/ProposalPublicView.vue'
 import { normalizeProposalDeck, type ProposalDeckPresentation } from '~/lib/proposalDeck'
 import type { Proposal, ProposalAcceptanceOptions, ProposalItem, ProposalServicePackage } from '~/types'
 
@@ -315,6 +329,9 @@ const assistError = ref('')
 const assistMessage = ref('')
 const presentationDeck = ref<ProposalDeckPresentation | null>(null)
 const previewBranding = ref<{
+  name?: string
+  address?: string
+  phone?: string
   logo_url?: string | null
   colors?: { primary?: string; accent?: string; text?: string; surface?: string }
 }>({})
@@ -367,7 +384,7 @@ type ItemRow = {
 const itemRows = ref<ItemRow[]>([])
 
 const itemsTotal = computed(() =>
-  itemRows.value.reduce((s, r) => s + Number(r.unit_price || 0), 0),
+  itemRows.value.reduce((s, r) => s + Number(r.qty || 0) * Number(r.unit_price || 0), 0),
 )
 
 const clientDisplayName = computed(
@@ -377,6 +394,45 @@ const clientLocation = computed(() => {
   const c = proposal.value?.expand?.client
   if (!c) return ''
   return [c.mailing_city, c.mailing_state].filter(Boolean).join(', ')
+})
+
+const previewPublicProposal = computed((): PublicProposalDto | null => {
+  if (!proposal.value || presentationDeck.value) return null
+  const frozen = proposal.value.branding_json as PublicProposalDto['branding_json'] | null | undefined
+  const hasFrozen = frozen && typeof frozen === 'object' && Object.keys(frozen).length > 0
+  const branding = hasFrozen
+    ? frozen
+    : {
+        name: previewBranding.value.name || '',
+        address: previewBranding.value.address || '',
+        phone: previewBranding.value.phone || '',
+        logo_url: previewBranding.value.logo_url ?? null,
+        colors: previewBranding.value.colors,
+      }
+  return {
+    id: proposal.value.id,
+    title: form.title || proposal.value.title,
+    version: proposal.value.version,
+    status: proposal.value.status,
+    intro_html: form.intro_html || proposal.value.intro_html,
+    terms_html: form.terms_html || proposal.value.terms_html,
+    currency: form.currency || proposal.value.currency || 'USD',
+    subtotal: itemsTotal.value,
+    total: itemsTotal.value,
+    valid_until: form.valid_until || proposal.value.valid_until,
+    client_name: clientDisplayName.value || null,
+    client_location: clientLocation.value || null,
+    snapshot_json: proposal.value.snapshot_json || null,
+    branding_json: branding,
+    items: itemRows.value.map((row, idx) => ({
+      id: row.sku || `row-${idx}`,
+      name: row.name || 'Line item',
+      description: row.description || null,
+      qty: Number(row.qty) || 0,
+      unit_price: Number(row.unit_price) || 0,
+      billing_interval: row.billing_interval,
+    })),
+  }
 })
 
 function authHeaders(): Record<string, string> {
@@ -488,7 +544,7 @@ async function load() {
       headers: authHeaders(),
     })
     hydrate(data.proposal, data.items || [])
-    await maybeAutoGenerateFromRoute()
+    await Promise.all([maybeAutoGenerateFromRoute(), loadPreviewBranding()])
   } catch (e: unknown) {
     const err = e as { data?: { message?: string }; message?: string }
     loadError.value = err?.data?.message ?? err?.message ?? 'Failed to load proposal'
@@ -513,21 +569,21 @@ async function loadServicePackages() {
 async function loadPreviewBranding() {
   try {
     const [branding, logo] = await Promise.all([
-      $fetch<{ branding?: { primary?: string; accent?: string; text?: string; surface?: string; name?: string } }>(
-        '/api/agency/branding',
-        { headers: authHeaders() },
-      ),
+      $fetch<{
+        name?: string
+        address?: string
+        phone?: string
+        hasCustomLogo?: boolean
+        colors?: { primary?: string; accent?: string; text?: string; surface?: string }
+      }>('/api/agency/branding', { headers: authHeaders() }),
       $fetch<{ url?: string | null }>('/api/agency/logo', { headers: authHeaders() }).catch(() => ({ url: null })),
     ])
-    const b = branding.branding || {}
     previewBranding.value = {
-      logo_url: logo.url || null,
-      colors: {
-        primary: b.primary,
-        accent: b.accent,
-        text: b.text,
-        surface: b.surface,
-      },
+      name: branding.name || '',
+      address: branding.address || '',
+      phone: branding.phone || '',
+      logo_url: logo.url || (branding.hasCustomLogo ? '/api/agency/logo' : null),
+      colors: branding.colors,
     }
   } catch {
     /* optional */
