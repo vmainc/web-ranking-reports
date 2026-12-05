@@ -3,7 +3,7 @@
     <div class="mb-4 flex flex-wrap items-center justify-between gap-3 sm:mb-8 sm:gap-4">
       <div>
         <h1 class="text-2xl font-semibold text-surface-900">Proposals</h1>
-        <p class="mt-1 text-sm text-surface-500">Branded web-service proposals in one consistent deck — generate quickly, send a link or PDF.</p>
+        <p class="mt-1 text-sm text-surface-500">Set price and notes, generate the deck, review and approve, then send the client link.</p>
       </div>
       <div class="flex flex-wrap gap-2">
         <NuxtLink
@@ -83,7 +83,7 @@
       <div v-if="!proposals.length" class="px-6 py-12 text-center text-sm text-surface-500">No proposals yet.</div>
     </div>
 
-    <CrmModal v-model="showCreate" title="New proposal">
+    <CrmModal v-model="showCreate" title="New proposal — step 1 of 3">
       <form id="create-proposal-form" class="space-y-3" @submit.prevent="createProposal">
         <div>
           <label class="block text-sm font-medium text-surface-700">Contact *</label>
@@ -126,8 +126,17 @@
             placeholder="e.g. 1500"
           />
         </div>
+        <div>
+          <label class="block text-sm font-medium text-surface-700">Special notes for this proposal</label>
+          <textarea
+            v-model="form.notes"
+            rows="3"
+            class="mt-1 w-full rounded-lg border border-surface-300 px-3 py-2 text-sm"
+            placeholder="Scope, site URL, timeline, what to include or exclude — Claude uses this when building the deck."
+          />
+        </div>
         <p class="text-xs text-surface-500">
-          We’ll create a draft and open the generator with this price. Add scope notes on the next screen if you want.
+          Step 2 opens automatically: we generate the branded proposal. You review and approve it before sending to the client.
         </p>
         <p v-if="createError" class="text-sm text-red-600">{{ createError }}</p>
       </form>
@@ -135,7 +144,7 @@
         <div class="flex justify-end gap-2">
           <button type="button" class="rounded-lg border border-surface-300 px-4 py-2 text-sm font-medium hover:bg-surface-50" @click="showCreate = false">Cancel</button>
           <button type="submit" form="create-proposal-form" class="rounded-lg bg-primary-600 px-4 py-2 text-sm font-semibold text-white hover:bg-primary-500" :disabled="creating">
-            {{ creating ? 'Drafting…' : 'Draft proposal' }}
+            {{ creating ? 'Starting…' : 'Generate proposal' }}
           </button>
         </div>
       </template>
@@ -153,6 +162,7 @@ import {
   PROPOSAL_ENGAGEMENT_OPTIONS,
   type ProposalEngagementType,
 } from '~/lib/proposalEngagement'
+import { stashProposalGenerateBootstrap } from '~/lib/proposalGenerateBootstrap'
 
 definePageMeta({ layout: 'default' })
 
@@ -170,6 +180,7 @@ const form = reactive({
   engagement_type: 'website_project' as ProposalEngagementType,
   quoted_price: '',
   quoted_monthly_price: '',
+  notes: '',
 })
 
 function authHeaders(): Record<string, string> {
@@ -199,6 +210,7 @@ async function openCreate() {
   form.engagement_type = 'website_project'
   form.quoted_price = ''
   form.quoted_monthly_price = ''
+  form.notes = ''
   await loadClients()
   showCreate.value = true
 }
@@ -253,6 +265,12 @@ async function createProposal() {
       },
     })
     showCreate.value = false
+    stashProposalGenerateBootstrap(data.proposal.id, {
+      engagement_type: form.engagement_type,
+      quoted_price: form.quoted_price.trim(),
+      quoted_monthly_price: form.quoted_monthly_price.trim() || undefined,
+      notes: form.notes.trim(),
+    })
     const query: Record<string, string> = {
       generate: '1',
       engagement: form.engagement_type,

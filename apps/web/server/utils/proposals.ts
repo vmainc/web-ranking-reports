@@ -205,6 +205,21 @@ export async function logProposalActivity(
   }
 }
 
+export function isProposalBrandingIncomplete(branding: unknown): boolean {
+  if (branding == null) return true
+  if (typeof branding !== 'object') return true
+  const b = branding as Record<string, unknown>
+  if (Object.keys(b).length === 0) return true
+  const colors = b.colors
+  const hasColors =
+    colors &&
+    typeof colors === 'object' &&
+    Object.values(colors as Record<string, unknown>).some((v) => typeof v === 'string' && v.trim())
+  const hasLogo = typeof b.logo_url === 'string' && b.logo_url.trim().length > 0
+  const hasName = typeof b.name === 'string' && b.name.trim().length > 0
+  return !hasColors && !hasLogo && !hasName
+}
+
 export async function loadFrozenBranding(pb: PocketBase, ownerId: string) {
   const key = brandingKeyForOwner(ownerId)
   let value: Partial<AgencyBrandingSettings> = {}

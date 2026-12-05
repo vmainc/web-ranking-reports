@@ -61,13 +61,13 @@
           {{ pdfPending ? 'PDF…' : 'Download PDF' }}
         </button>
         <button
-          v-if="proposal && ['draft', 'sent', 'viewed'].includes(proposal.status)"
+          v-if="proposal && proposal.status !== 'draft' && ['sent', 'viewed'].includes(proposal.status)"
           type="button"
           class="rounded-lg bg-primary-600 px-3 py-2 text-sm font-semibold text-white hover:bg-primary-500"
           :disabled="sending"
           @click="sendProposal"
         >
-          {{ proposal.status === 'draft' ? 'Send / get link' : 'Copy public link' }}
+          Copy public link
         </button>
       </div>
     </div>
@@ -76,68 +76,147 @@
     <div v-else-if="loadError" class="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{{ loadError }}</div>
     <template v-else-if="proposal">
       <div class="space-y-6">
+        <nav
+          v-if="proposal.status === 'draft'"
+          class="flex flex-wrap items-center gap-2 text-xs font-medium uppercase tracking-wide text-surface-500"
+          aria-label="Proposal steps"
+        >
+          <span class="rounded-full bg-primary-100 px-2.5 py-1 text-primary-800">1 · Setup</span>
+          <span aria-hidden="true">→</span>
+          <span :class="presentationDeck ? 'rounded-full bg-primary-100 px-2.5 py-1 text-primary-800' : 'rounded-full bg-surface-100 px-2.5 py-1'">
+            2 · Review
+          </span>
+          <span aria-hidden="true">→</span>
+          <span :class="draftApprovedForSend ? 'rounded-full bg-primary-100 px-2.5 py-1 text-primary-800' : 'rounded-full bg-surface-100 px-2.5 py-1'">
+            3 · Send
+          </span>
+        </nav>
+
         <section
           v-if="proposal.status === 'draft'"
           class="rounded-xl border border-primary-100 bg-gradient-to-b from-primary-50/80 to-white p-5 space-y-4"
         >
           <div>
-            <h2 class="text-sm font-semibold uppercase tracking-wide text-primary-800">Generate proposal</h2>
+            <h2 class="text-sm font-semibold uppercase tracking-wide text-primary-800">Step 1 — Setup</h2>
             <p class="mt-1 text-sm text-surface-600">
-              One consistent branded deck for every client — cover, opportunity, 90-day plan, investment. Your
+              Service type, price, and special notes (from
+              <span class="font-medium text-surface-800">New proposal</span>). Your
               <NuxtLink to="/agency" class="text-primary-600 hover:underline">Agency logo and colors</NuxtLink>
-              appear on the link and PDF. Enter your quoted price first, then add optional scope notes.
+              apply on the deck, link, and PDF.
             </p>
           </div>
-          <div class="grid gap-3 sm:grid-cols-2">
-            <div class="sm:col-span-2">
-              <label class="block text-sm font-medium text-surface-700">What are you proposing?</label>
-              <select
-                v-model="engagementType"
-                class="mt-1 w-full rounded-lg border border-surface-300 bg-white px-3 py-2 text-sm"
-              >
-                <option v-for="opt in PROPOSAL_ENGAGEMENT_OPTIONS" :key="opt.value" :value="opt.value">
-                  {{ opt.label }}
-                </option>
-              </select>
-            </div>
-            <div>
-              <label class="block text-sm font-medium text-surface-700">{{ primaryQuotedPriceLabel(engagementType) }}</label>
-              <input
-                v-model="assistQuotedPrice"
-                type="text"
-                inputmode="decimal"
-                class="mt-1 w-full rounded-lg border border-surface-300 bg-white px-3 py-2 text-sm"
-                placeholder="e.g. 5000"
-              />
-            </div>
-            <div v-if="engagementUsesMonthlyRetainerPrice(engagementType)">
-              <label class="block text-sm font-medium text-surface-700">Monthly retainer rate (USD) *</label>
-              <input
-                v-model="assistQuotedMonthlyPrice"
-                type="text"
-                inputmode="decimal"
-                class="mt-1 w-full rounded-lg border border-surface-300 bg-white px-3 py-2 text-sm"
-                placeholder="e.g. 1500"
-              />
-            </div>
-            <div class="sm:col-span-2">
-              <label class="block text-sm font-medium text-surface-700">Scope &amp; client notes (optional)</label>
-              <textarea
-                v-model="assistNotes"
-                rows="2"
-                class="mt-1 w-full rounded-lg border border-surface-300 px-3 py-2 text-sm"
-                placeholder="e.g. 8-page attorney site at danhigsonattorney.com, no ecommerce, include GBP setup"
-              />
-            </div>
-          </div>
-          <div class="flex flex-wrap gap-2">
+
+          <div
+            v-if="!showSetupEditor && hasSetupInputs"
+            class="rounded-lg border border-surface-200 bg-white p-4 text-sm text-surface-700 space-y-2"
+          >
+            <p><span class="font-medium text-surface-900">Offering:</span> {{ engagementLabel }}</p>
+            <p><span class="font-medium text-surface-900">Price:</span> {{ setupPriceSummary }}</p>
+            <p v-if="assistNotes.trim()">
+              <span class="font-medium text-surface-900">Special notes:</span>
+              <span class="whitespace-pre-wrap">{{ assistNotes.trim() }}</span>
+            </p>
+            <p v-else class="text-surface-500">No special notes.</p>
             <button
               type="button"
-              class="rounded-lg bg-primary-600 px-3 py-2 text-sm font-semibold text-white hover:bg-primary-500 disabled:opacity-60"
-              :disabled="assistPending"
-              @click="runProposalAssist"
+              class="text-sm font-medium text-primary-600 hover:underline"
+              @click="showSetupEditor = true"
             >
-              {{ assistPending ? 'Generating…' : presentationDeck ? 'Regenerate proposal' : 'Generate proposal' }}
+              Edit setup &amp; regenerate
+            </button>
+          </div>
+
+          <template v-if="showSetupEditor || !hasSetupInputs">
+            <div class="grid gap-3 sm:grid-cols-2">
+              <div class="sm:col-span-2">
+                <label class="block text-sm font-medium text-surface-700">What are you proposing?</label>
+                <select
+                  v-model="engagementType"
+                  class="mt-1 w-full rounded-lg border border-surface-300 bg-white px-3 py-2 text-sm"
+                >
+                  <option v-for="opt in PROPOSAL_ENGAGEMENT_OPTIONS" :key="opt.value" :value="opt.value">
+                    {{ opt.label }}
+                  </option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-sm font-medium text-surface-700">{{ primaryQuotedPriceLabel(engagementType) }}</label>
+                <input
+                  v-model="assistQuotedPrice"
+                  type="text"
+                  inputmode="decimal"
+                  class="mt-1 w-full rounded-lg border border-surface-300 bg-white px-3 py-2 text-sm"
+                  placeholder="e.g. 5000"
+                />
+              </div>
+              <div v-if="engagementUsesMonthlyRetainerPrice(engagementType)">
+                <label class="block text-sm font-medium text-surface-700">Monthly retainer rate (USD) *</label>
+                <input
+                  v-model="assistQuotedMonthlyPrice"
+                  type="text"
+                  inputmode="decimal"
+                  class="mt-1 w-full rounded-lg border border-surface-300 bg-white px-3 py-2 text-sm"
+                  placeholder="e.g. 1500"
+                />
+              </div>
+              <div class="sm:col-span-2">
+                <label class="block text-sm font-medium text-surface-700">Special notes</label>
+                <textarea
+                  v-model="assistNotes"
+                  rows="3"
+                  class="mt-1 w-full rounded-lg border border-surface-300 px-3 py-2 text-sm"
+                  placeholder="Scope, URL, timeline, inclusions — Claude uses this when building the deck."
+                />
+              </div>
+            </div>
+            <div class="mt-3 flex flex-wrap gap-2">
+              <button
+                type="button"
+                class="rounded-lg bg-primary-600 px-3 py-2 text-sm font-semibold text-white hover:bg-primary-500 disabled:opacity-60"
+                :disabled="assistPending"
+                @click="runProposalAssist"
+              >
+                {{ assistPending ? 'Generating…' : presentationDeck ? 'Regenerate proposal' : 'Generate proposal' }}
+              </button>
+              <button
+                v-if="hasSetupInputs && showSetupEditor"
+                type="button"
+                class="rounded-lg border border-surface-300 px-3 py-2 text-sm font-medium hover:bg-surface-50"
+                @click="showSetupEditor = false"
+              >
+                Cancel
+              </button>
+            </div>
+          </template>
+
+          <p v-if="assistPending" class="text-sm text-primary-800">Step 2 — Building your branded proposal…</p>
+          <p v-if="assistError" class="text-sm text-red-600">{{ assistError }}</p>
+        </section>
+
+        <section v-if="presentationDeck" class="rounded-xl border border-surface-200 bg-slate-100 p-4 sm:p-6 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 class="text-sm font-semibold uppercase tracking-wide text-surface-600">Step 2 — Review</h2>
+            <p v-if="itemRows.length" class="text-sm font-medium text-surface-800">Total {{ formatMoney(itemsTotal, form.currency) }}</p>
+          </div>
+          <p class="text-sm text-surface-600">Scroll the preview, download PDF if you want, then approve when it’s ready for the client.</p>
+          <div class="mx-auto overflow-hidden rounded-lg border border-surface-200 bg-white shadow-sm">
+            <ProposalBrandedDeck
+              :deck="presentationDeck"
+              :client-name="clientDisplayName"
+              :client-location="clientLocation"
+              :currency="form.currency"
+              :logo-url="agencyLogoImgSrc"
+              :colors="previewColors"
+            />
+          </div>
+          <p v-if="itemsError" class="mt-2 text-sm text-red-600">{{ itemsError }}</p>
+          <div v-if="proposal.status === 'draft'" class="flex flex-wrap items-center gap-2 border-t border-surface-200 pt-4">
+            <button
+              type="button"
+              class="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-500"
+              @click="approveForSending"
+            >
+              {{ draftApprovedForSend ? 'Approved for sending' : 'Approve for sending' }}
             </button>
             <a
               v-if="publicUrl"
@@ -146,33 +225,18 @@
               rel="noopener"
               class="rounded-lg border border-surface-300 bg-white px-3 py-2 text-sm font-medium text-surface-800 hover:bg-surface-50"
             >
-              Preview link
+              Open preview link
             </a>
+            <p v-if="assistMessage" class="w-full text-sm text-emerald-700">{{ assistMessage }}</p>
+            <p v-if="draftApprovedForSend" class="w-full text-sm text-emerald-800">
+              Approved — finish details below and send to the client.
+            </p>
           </div>
-          <p v-if="assistError" class="text-sm text-red-600">{{ assistError }}</p>
-          <p v-if="assistMessage" class="text-sm text-emerald-700">{{ assistMessage }}</p>
         </section>
-
-        <section v-if="presentationDeck" class="rounded-xl border border-surface-200 bg-slate-100 p-4 sm:p-6">
-          <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
-            <h2 class="text-sm font-semibold uppercase tracking-wide text-surface-600">Preview — same layout every time</h2>
-            <p v-if="itemRows.length" class="text-sm font-medium text-surface-800">Total {{ formatMoney(itemsTotal, form.currency) }}</p>
-          </div>
-          <div class="mx-auto overflow-hidden rounded-lg border border-surface-200 bg-white shadow-sm">
-            <ProposalBrandedDeck
-              :deck="presentationDeck"
-              :client-name="clientDisplayName"
-              :client-location="clientLocation"
-              :currency="form.currency"
-              :logo-url="previewBranding.logo_url"
-              :colors="previewBranding.colors"
-            />
-          </div>
-          <p v-if="itemsError" class="mt-2 text-sm text-red-600">{{ itemsError }}</p>
-        </section>
-        <p v-else-if="proposal.status === 'draft'" class="rounded-lg border border-dashed border-surface-300 px-4 py-8 text-center text-sm text-surface-500">
-          Choose a service type, enter your <span class="font-medium text-surface-700">quoted price</span>, then click
-          <span class="font-medium text-surface-700">Generate proposal</span>.
+        <p v-else-if="proposal.status === 'draft' && !assistPending" class="rounded-lg border border-dashed border-surface-300 px-4 py-8 text-center text-sm text-surface-500">
+          Complete <span class="font-medium text-surface-700">step 1</span> above to generate the deck, or use
+          <NuxtLink to="/crm/proposals" class="font-medium text-primary-600 hover:underline">New proposal</NuxtLink>
+          to start from the modal.
         </p>
 
         <section
@@ -188,8 +252,16 @@
           </div>
         </section>
 
-        <section class="rounded-xl border border-surface-200 bg-white p-5 space-y-3">
-          <h2 class="text-sm font-semibold uppercase tracking-wide text-surface-500">Finalize &amp; send</h2>
+        <section
+          v-if="proposal.status !== 'draft' || (presentationDeck && draftApprovedForSend)"
+          class="rounded-xl border border-surface-200 bg-white p-5 space-y-3"
+        >
+          <h2 class="text-sm font-semibold uppercase tracking-wide text-surface-500">
+            {{ proposal.status === 'draft' ? 'Step 3 — Send to client' : 'Proposal details' }}
+          </h2>
+          <p v-if="proposal.status === 'draft'" class="text-sm text-surface-600">
+            Adjust title or expiry if needed, then send. We freeze snapshot + branding and copy the public link.
+          </p>
           <div class="grid gap-3 sm:grid-cols-2">
             <div class="sm:col-span-2">
               <label class="block text-sm font-medium text-surface-700">Proposal title</label>
@@ -209,7 +281,31 @@
               <input v-model="form.valid_until" type="date" class="mt-1 w-full rounded-lg border border-surface-300 px-3 py-2 text-sm" :disabled="proposal.status !== 'draft'" />
             </div>
           </div>
+          <div v-if="proposal.status === 'draft'" class="flex flex-wrap gap-2 pt-1">
+            <button
+              type="button"
+              class="rounded-lg border border-surface-300 px-3 py-2 text-sm font-medium hover:bg-surface-50 disabled:opacity-60"
+              :disabled="saving"
+              @click="saveMeta"
+            >
+              {{ saving ? 'Saving…' : 'Save details' }}
+            </button>
+            <button
+              type="button"
+              class="rounded-lg bg-primary-600 px-4 py-2 text-sm font-semibold text-white hover:bg-primary-500 disabled:opacity-60"
+              :disabled="sending || !presentationDeck"
+              @click="sendProposal"
+            >
+              {{ sending ? 'Sending…' : 'Send to client' }}
+            </button>
+          </div>
           <p v-if="metaError" class="text-sm text-red-600">{{ metaError }}</p>
+        </section>
+        <section
+          v-else-if="proposal.status === 'draft' && presentationDeck && !draftApprovedForSend"
+          class="rounded-xl border border-dashed border-amber-200 bg-amber-50/80 p-4 text-sm text-amber-900"
+        >
+          Approve the preview in step 2 before sending to the client.
         </section>
 
         <section class="rounded-xl border border-surface-200 bg-white p-5 space-y-3">
@@ -305,6 +401,7 @@ import {
   PROPOSAL_ENGAGEMENT_OPTIONS,
   type ProposalEngagementType,
 } from '~/lib/proposalEngagement'
+import { takeProposalGenerateBootstrap } from '~/lib/proposalGenerateBootstrap'
 import type { PublicProposalDto } from '~/components/crm/ProposalPublicView.vue'
 import { normalizeProposalDeck, type ProposalDeckPresentation } from '~/lib/proposalDeck'
 import type { Proposal, ProposalAcceptanceOptions, ProposalItem, ProposalServicePackage } from '~/types'
@@ -332,6 +429,14 @@ definePageMeta({ layout: 'default' })
 const route = useRoute()
 const router = useRouter()
 const id = computed(() => String(route.params.id || ''))
+const { agencyLogoImgSrc, refreshAgencyLogoImg } = useAgencyLogoImgSrc()
+
+const PREVIEW_COLOR_DEFAULTS = {
+  primary: '#2563EB',
+  accent: '#1D4ED8',
+  text: '#0F172A',
+  surface: '#FFFFFF',
+} as const
 
 const proposal = ref<Proposal | null>(null)
 const pending = ref(true)
@@ -353,6 +458,8 @@ const assistNotes = ref('')
 const assistPending = ref(false)
 const assistError = ref('')
 const assistMessage = ref('')
+const showSetupEditor = ref(false)
+const draftApprovedForSend = ref(false)
 const presentationDeck = ref<ProposalDeckPresentation | null>(null)
 const previewBranding = ref<{
   name?: string
@@ -413,6 +520,13 @@ const itemsTotal = computed(() =>
   itemRows.value.reduce((s, r) => s + Number(r.qty || 0) * Number(r.unit_price || 0), 0),
 )
 
+const previewColors = computed(() => ({
+  primary: previewBranding.value.colors?.primary || PREVIEW_COLOR_DEFAULTS.primary,
+  accent: previewBranding.value.colors?.accent || PREVIEW_COLOR_DEFAULTS.accent,
+  text: previewBranding.value.colors?.text || PREVIEW_COLOR_DEFAULTS.text,
+  surface: previewBranding.value.colors?.surface || PREVIEW_COLOR_DEFAULTS.surface,
+}))
+
 const clientDisplayName = computed(
   () => proposal.value?.expand?.client?.company || proposal.value?.expand?.client?.name || '',
 )
@@ -422,18 +536,76 @@ const clientLocation = computed(() => {
   return [c.mailing_city, c.mailing_state].filter(Boolean).join(', ')
 })
 
+const engagementLabel = computed(
+  () => PROPOSAL_ENGAGEMENT_OPTIONS.find((o) => o.value === engagementType.value)?.label || engagementType.value,
+)
+
+const hasSetupInputs = computed(
+  () =>
+    Boolean(assistQuotedPrice.value.trim()) ||
+    Boolean(assistQuotedMonthlyPrice.value.trim()) ||
+    Boolean(assistNotes.value.trim()),
+)
+
+const setupPriceSummary = computed(() => {
+  const primary = parseQuotedPriceInput(assistQuotedPrice.value)
+  const monthly = parseQuotedPriceInput(assistQuotedMonthlyPrice.value)
+  const parts: string[] = []
+  if (primary != null) {
+    parts.push(formatMoney(primary, form.currency || 'USD'))
+  }
+  if (engagementUsesMonthlyRetainerPrice(engagementType.value) && monthly != null) {
+    parts.push(`${formatMoney(monthly, form.currency || 'USD')} / month`)
+  }
+  return parts.length ? parts.join(' · ') : '—'
+})
+
+function applyGenerationBootstrap() {
+  const boot = takeProposalGenerateBootstrap(id.value)
+  if (!boot) return false
+  engagementType.value = boot.engagement_type
+  if (boot.quoted_price.trim()) assistQuotedPrice.value = boot.quoted_price.trim()
+  if (boot.quoted_monthly_price?.trim()) assistQuotedMonthlyPrice.value = boot.quoted_monthly_price.trim()
+  assistNotes.value = boot.notes || ''
+  showSetupEditor.value = false
+  return true
+}
+
+function approveForSending() {
+  if (!presentationDeck.value) {
+    assistError.value = 'Generate the proposal before approving.'
+    return
+  }
+  draftApprovedForSend.value = true
+  assistMessage.value = 'Approved — you can send to the client in step 3.'
+}
+
 const previewPublicProposal = computed((): PublicProposalDto | null => {
   if (!proposal.value || presentationDeck.value) return null
   const frozen = proposal.value.branding_json as PublicProposalDto['branding_json'] | null | undefined
   const hasFrozen = frozen && typeof frozen === 'object' && Object.keys(frozen).length > 0
+  const liveLogo =
+    agencyLogoImgSrc.value && !agencyLogoImgSrc.value.startsWith('/api/agency/logo')
+      ? agencyLogoImgSrc.value
+      : previewBranding.value.logo_url ?? agencyLogoImgSrc.value ?? null
   const branding = hasFrozen
-    ? frozen
+    ? {
+        ...frozen,
+        name: frozen.name || previewBranding.value.name || '',
+        address: frozen.address || previewBranding.value.address || '',
+        phone: frozen.phone || previewBranding.value.phone || '',
+        logo_url: frozen.logo_url || liveLogo,
+        colors: {
+          ...previewColors.value,
+          ...(frozen.colors || {}),
+        },
+      }
     : {
         name: previewBranding.value.name || '',
         address: previewBranding.value.address || '',
         phone: previewBranding.value.phone || '',
-        logo_url: previewBranding.value.logo_url ?? null,
-        colors: previewBranding.value.colors,
+        logo_url: liveLogo,
+        colors: previewColors.value,
       }
   return {
     id: proposal.value.id,
@@ -538,6 +710,9 @@ function hydrate(p: Proposal, items: ProposalItem[]) {
   acceptMessage.value = ''
   acceptError.value = ''
   presentationDeck.value = normalizeProposalDeck((p as { presentation_json?: unknown }).presentation_json)
+  if (presentationDeck.value && p.status !== 'draft') {
+    draftApprovedForSend.value = true
+  }
   const b = p.branding_json as { logo_url?: string; colors?: Record<string, string> } | null | undefined
   if (b?.logo_url || b?.colors) {
     previewBranding.value = { logo_url: b.logo_url, colors: b.colors as typeof previewBranding.value.colors }
@@ -597,6 +772,13 @@ async function load() {
       headers: authHeaders(),
     })
     hydrate(data.proposal, data.items || [])
+    if (!presentationDeck.value && !hasSetupInputs.value) {
+      showSetupEditor.value = true
+    }
+    if (presentationDeck.value && !route.query.generate) {
+      draftApprovedForSend.value = true
+    }
+    applyGenerationBootstrap()
     await Promise.all([maybeAutoGenerateFromRoute(), loadPreviewBranding()])
   } catch (e: unknown) {
     const err = e as { data?: { message?: string }; message?: string }
@@ -621,25 +803,29 @@ async function loadServicePackages() {
 
 async function loadPreviewBranding() {
   try {
-    const [branding, logo] = await Promise.all([
-      $fetch<{
-        name?: string
-        address?: string
-        phone?: string
-        hasCustomLogo?: boolean
-        colors?: { primary?: string; accent?: string; text?: string; surface?: string }
-      }>('/api/agency/branding', { headers: authHeaders() }),
-      $fetch<{ url?: string | null }>('/api/agency/logo', { headers: authHeaders() }).catch(() => ({ url: null })),
-    ])
+    const branding = await $fetch<{
+      name?: string
+      address?: string
+      phone?: string
+      hasCustomLogo?: boolean
+      colors?: { primary?: string; accent?: string; text?: string; surface?: string }
+    }>('/api/agency/branding', { headers: authHeaders() })
     previewBranding.value = {
       name: branding.name || '',
       address: branding.address || '',
       phone: branding.phone || '',
-      logo_url: logo.url || (branding.hasCustomLogo ? '/api/agency/logo' : null),
-      colors: branding.colors,
+      logo_url: null,
+      colors: {
+        primary: branding.colors?.primary || PREVIEW_COLOR_DEFAULTS.primary,
+        accent: branding.colors?.accent || PREVIEW_COLOR_DEFAULTS.accent,
+        text: branding.colors?.text || PREVIEW_COLOR_DEFAULTS.text,
+        surface: branding.colors?.surface || PREVIEW_COLOR_DEFAULTS.surface,
+      },
     }
+    await refreshAgencyLogoImg()
   } catch {
-    /* optional */
+    previewBranding.value.colors = { ...PREVIEW_COLOR_DEFAULTS }
+    await refreshAgencyLogoImg().catch(() => null)
   }
 }
 
@@ -647,12 +833,13 @@ async function runProposalAssist() {
   if (!proposal.value || proposal.value.status !== 'draft') return
   const prices = resolveAssistQuotedPrices()
   if (!prices) return
+  draftApprovedForSend.value = false
   assistPending.value = true
   assistError.value = ''
   assistMessage.value = ''
   try {
     if (!servicePackages.value.length) await loadServicePackages()
-    if (!previewBranding.value.logo_url) await loadPreviewBranding()
+    if (!previewBranding.value.colors?.primary) await loadPreviewBranding()
     const data = await $fetch<{ suggestion: AssistSuggestion }>(`/api/crm/proposals/${id.value}/assist`, {
       method: 'POST',
       headers: authHeaders(),
@@ -664,7 +851,8 @@ async function runProposalAssist() {
       },
     })
     await applyAssistSuggestion(data.suggestion)
-    assistMessage.value = 'Proposal ready — preview below, then send or download PDF.'
+    showSetupEditor.value = false
+    assistMessage.value = 'Proposal ready — review the preview in step 2, then approve for sending.'
   } catch (e: unknown) {
     const err = e as { data?: { message?: string }; message?: string }
     assistError.value = err?.data?.message ?? err?.message ?? 'Claude assist failed'
@@ -1020,10 +1208,11 @@ async function agencyDecline() {
 
 onMounted(() => {
   void load()
-  void loadPreviewBranding()
 })
 watch(id, () => {
   autoGenerateFromRouteConsumed.value = false
+  draftApprovedForSend.value = false
+  showSetupEditor.value = false
   void load()
 })
 </script>

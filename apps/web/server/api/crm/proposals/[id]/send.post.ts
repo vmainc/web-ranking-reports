@@ -25,6 +25,18 @@ export default defineEventHandler(async (event) => {
   }
 
   if (status === 'draft') {
+    const hasDeck = !!(existing as { presentation_json?: unknown }).presentation_json
+    const itemRows = await pb.collection('proposal_items').getFullList({
+      filter: `proposal = "${id.replace(/"/g, '\\"')}"`,
+      fields: 'id',
+      batch: 1,
+    })
+    if (!hasDeck && !itemRows.length) {
+      throw createError({
+        statusCode: 400,
+        message: 'Generate and approve the proposal before sending to the client.',
+      })
+    }
     const hasSnapshot = !!(existing as { snapshot_json?: unknown }).snapshot_json
     if (!hasSnapshot) {
       existing = await freezeProposalSnapshot(

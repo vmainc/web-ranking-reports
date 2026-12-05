@@ -2,6 +2,7 @@ import { getAdminPb, adminAuth } from '~/server/utils/pbServer'
 import { extractPocketBaseRelationId } from '~/server/utils/workspace'
 import {
   findProposalByPublicToken,
+  isProposalBrandingIncomplete,
   listProposalItems,
   loadFrozenBranding,
   PUBLIC_VIEWABLE_STATUSES,
@@ -33,11 +34,9 @@ export default defineEventHandler(async (event) => {
     }
   }
 
-  if (!(proposal as { branding_json?: unknown }).branding_json) {
-    const ownerId = extractPocketBaseRelationId((proposal as { user?: unknown }).user)
-    if (ownerId) {
-      ;(proposal as { branding_json?: unknown }).branding_json = await loadFrozenBranding(pb, ownerId)
-    }
+  const ownerId = extractPocketBaseRelationId((proposal as { user?: unknown }).user)
+  if (ownerId && isProposalBrandingIncomplete((proposal as { branding_json?: unknown }).branding_json)) {
+    ;(proposal as { branding_json?: unknown }).branding_json = await loadFrozenBranding(pb, ownerId)
   }
 
   const items = await listProposalItems(pb, proposal.id)
