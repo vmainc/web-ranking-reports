@@ -23,20 +23,33 @@ const errorMessage = computed(() => {
 })
 
 function signalPdfReady() {
-  if (import.meta.client) {
-    ;(window as unknown as { __PROPOSAL_PDF_READY__?: boolean }).__PROPOSAL_PDF_READY__ = true
-  }
+  if (!import.meta.client) return
+  ;(window as unknown as { __PROPOSAL_PDF_READY__?: boolean }).__PROPOSAL_PDF_READY__ = true
+}
+
+function schedulePdfReadyWhenRendered() {
+  if (!import.meta.client) return
+  nextTick(() => {
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        const hasContent =
+          document.querySelector('.vma-deck') || document.querySelector('.proposal-public__hero')
+        if (hasContent) signalPdfReady()
+      })
+    })
+  })
 }
 
 watch(
   () => [pending.value, proposal.value, errorMessage.value] as const,
-  ([p]) => {
-    if (!p) signalPdfReady()
+  ([isPending, prop, err]) => {
+    if (isPending) return
+    if (err) {
+      signalPdfReady()
+      return
+    }
+    if (prop) schedulePdfReadyWhenRendered()
   },
   { immediate: true },
 )
-
-onMounted(() => {
-  nextTick(() => signalPdfReady())
-})
 </script>

@@ -136,7 +136,7 @@
           />
         </div>
         <p class="text-xs text-surface-500">
-          Step 2 opens automatically with a branded preview link. Edit if needed, then use Approve and publish when the client should see it.
+          You’ll land on the full finished proposal. Review it, edit if needed, then Publish.
         </p>
         <p v-if="createError" class="text-sm text-red-600">{{ createError }}</p>
       </form>

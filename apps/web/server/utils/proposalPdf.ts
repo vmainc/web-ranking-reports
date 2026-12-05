@@ -22,8 +22,11 @@ export async function generateProposalPdfBuffer(opts: GenerateProposalPdfOpts): 
     const { chromium } = await import('playwright')
     browser = await chromium.launch({ headless: true })
     const page = await browser.newPage()
-    await page.goto(pdfUrl, { waitUntil: 'load', timeout: 60000 })
-    await page.waitForFunction('window.__PROPOSAL_PDF_READY__ === true', { timeout: 60000 }).catch(() => {})
+    await page.goto(pdfUrl, { waitUntil: 'networkidle', timeout: 120000 })
+    await page
+      .waitForSelector('.vma-deck, .proposal-public__hero, .text-red-600', { timeout: 90000 })
+      .catch(() => null)
+    await page.waitForFunction('window.__PROPOSAL_PDF_READY__ === true', { timeout: 90000 })
     await page.evaluate(
       () =>
         new Promise<void>((resolve) => {

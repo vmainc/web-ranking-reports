@@ -2,7 +2,12 @@ import { getMethod, readBody } from 'h3'
 import { getAdminPb, adminAuth, getUserIdFromRequest } from '~/server/utils/pbServer'
 import { requireCrmOwnerId } from '~/server/utils/workspace'
 import { getClaudeConfig } from '~/server/utils/claude'
-import { assertProposalOwned, ensureProposalPreviewLink } from '~/server/utils/proposals'
+import {
+  assertProposalOwned,
+  calcItemsTotal,
+  ensureProposalPreviewLink,
+  replaceProposalItems,
+} from '~/server/utils/proposals'
 import { listServicePackages } from '~/server/utils/proposalServicePackages'
 import { buildProposalDeckFallback } from '~/lib/proposalDeck'
 import { finalizeDeckForEngagement } from '~/lib/proposalDeckTemplate'
@@ -138,6 +143,28 @@ export default defineEventHandler(async (event) => {
     const suggestion = {
       ...parsed,
       deck: finalizeDeckForEngagement(rawDeck, engagement_type, clientName),
+    }
+    const lineItems = (suggestion.line_items || []).map((it) => ({
+      source: it.sku ? 'package' : 'manual',
+      sku: it.sku || null,
+      name: it.name,
+      description: it.description || null,
+      qty: 1,
+      unit_price: Number(it.unit_price) || 0,
+      billing_interval: it.billing_interval || 'one_time',
+      metadata_json: { claude_drafted: true },
+    }))
+    const total = calcItemsTotal(lineItems)
+    await pb.collection('proposals').update(id, {
+      title: suggestion.title,
+      intro_html: suggestion.intro_html || null,
+      terms_html: suggestion.terms_html || null,
+      presentation_json: suggestion.deck,
+      subtotal: total,
+      total,
+    })
+    if (lineItems.length) {
+      await replaceProposalItems(pb, crmOwnerId, id, lineItems)
     }
     const previewProposal = await ensureProposalPreviewLink(pb, proposal as never, crmOwnerId)
     const runtime = useRuntimeConfig()

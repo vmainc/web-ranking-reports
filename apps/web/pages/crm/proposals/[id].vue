@@ -1,5 +1,5 @@
 <template>
-  <div class="mx-auto w-full max-w-4xl px-4 py-4 sm:px-6 sm:py-8">
+  <div class="mx-auto w-full px-4 py-4 sm:px-6 sm:py-8" :class="presentationDeck ? 'max-w-[1200px]' : 'max-w-4xl'">
     <div class="mb-6 flex flex-wrap items-center justify-between gap-3">
       <div>
         <NuxtLink to="/crm/proposals" class="text-sm text-surface-500 hover:text-primary-600">← Proposals</NuxtLink>
@@ -23,7 +23,7 @@
           :disabled="sending || assistPending"
           @click="approveAndSend"
         >
-          {{ sending ? 'Publishing…' : 'Approve & publish to client' }}
+          {{ sending ? 'Publishing…' : 'Publish' }}
         </button>
         <button
           v-if="proposal?.status === 'draft' && presentationDeck"
@@ -85,20 +85,17 @@
     <div v-else-if="loadError" class="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{{ loadError }}</div>
     <template v-else-if="proposal">
       <div class="space-y-6">
-        <nav
-          v-if="proposal.status === 'draft'"
-          class="flex flex-wrap items-center gap-2 text-xs font-medium uppercase tracking-wide text-surface-500"
-          aria-label="Proposal steps"
+        <section
+          v-if="assistPending"
+          class="rounded-xl border border-primary-100 bg-primary-50/50 px-6 py-20 text-center"
         >
-          <span class="rounded-full bg-primary-100 px-2.5 py-1 text-primary-800">1 · Setup &amp; generate</span>
-          <span aria-hidden="true">→</span>
-          <span :class="presentationDeck ? 'rounded-full bg-primary-100 px-2.5 py-1 text-primary-800' : 'rounded-full bg-surface-100 px-2.5 py-1'">
-            2 · Review link &amp; edit
-          </span>
-        </nav>
+          <p class="text-sm font-semibold uppercase tracking-wide text-primary-800">Generating proposal</p>
+          <p class="mt-2 text-lg font-medium text-surface-900">{{ clientDisplayName || 'Your client' }}</p>
+          <p class="mt-1 text-sm text-surface-600">Building the branded deck from your popup answers…</p>
+        </section>
 
         <section
-          v-if="proposal.status === 'draft'"
+          v-else-if="proposal.status === 'draft' && !presentationDeck"
           class="rounded-xl border border-primary-100 bg-gradient-to-b from-primary-50/80 to-white p-5 space-y-4"
         >
           <div>
@@ -198,13 +195,24 @@
           <p v-if="assistError" class="text-sm text-red-600">{{ assistError }}</p>
         </section>
 
-        <section v-if="presentationDeck" class="rounded-xl border border-surface-200 bg-slate-100 p-4 sm:p-6 space-y-4">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <h2 class="text-sm font-semibold uppercase tracking-wide text-surface-600">Step 2 — Branded proposal link</h2>
-            <p v-if="itemRows.length" class="text-sm font-medium text-surface-800">Total {{ formatMoney(itemsTotal, form.currency) }}</p>
+        <section
+          v-if="presentationDeck && previewPublicProposal"
+          class="space-y-4"
+        >
+          <div class="flex flex-wrap items-end justify-between gap-3 rounded-xl border border-surface-200 bg-white p-4 sm:p-5">
+            <div>
+              <h2 class="text-lg font-semibold text-surface-900">Finished proposal</h2>
+              <p class="mt-1 text-sm text-surface-600">
+                This is what your client will see after you click <span class="font-medium">Publish</span>.
+                Scroll the full deck, then publish or edit text.
+              </p>
+            </div>
+            <p v-if="itemRows.length" class="text-sm font-semibold text-surface-900">
+              Total {{ formatMoney(itemsTotal, form.currency) }}
+            </p>
           </div>
-          <div v-if="publicUrl" class="rounded-lg border border-primary-200 bg-white p-4 space-y-2">
-            <p class="text-sm font-medium text-surface-900">Open the same link your client will get (branding, deck, accept &amp; PDF after you publish)</p>
+          <div v-if="publicUrl" class="rounded-lg border border-primary-200 bg-primary-50/40 p-4 space-y-2">
+            <p class="text-sm font-medium text-surface-900">Preview link (draft until you publish)</p>
             <a :href="publicUrl" target="_blank" rel="noopener" class="break-all text-sm font-medium text-primary-600 hover:underline">{{ publicUrl }}</a>
             <div class="flex flex-wrap gap-2 pt-1">
               <a
@@ -283,16 +291,8 @@
             </div>
           </details>
 
-          <p class="text-sm text-surface-600">In-app preview (matches the public link). Use <span class="font-medium">Approve &amp; publish</span> at the top when ready — then clients can accept and download PDF.</p>
-          <div class="mx-auto overflow-hidden rounded-lg border border-surface-200 bg-white shadow-sm">
-            <ProposalBrandedDeck
-              :deck="presentationDeck"
-              :client-name="clientDisplayName"
-              :client-location="clientLocation"
-              :currency="form.currency"
-              :logo-url="agencyLogoImgSrc"
-              :colors="previewColors"
-            />
+          <div class="overflow-hidden rounded-xl border border-surface-200 bg-slate-100 shadow-sm">
+            <ProposalPublicView :proposal="previewPublicProposal" :show-accept="false" />
           </div>
           <p v-if="itemsError" class="mt-2 text-sm text-red-600">{{ itemsError }}</p>
           <p v-if="assistMessage" class="text-sm text-emerald-700">{{ assistMessage }}</p>
@@ -659,7 +659,8 @@ async function approveAndSend() {
 }
 
 const previewPublicProposal = computed((): PublicProposalDto | null => {
-  if (!proposal.value || presentationDeck.value) return null
+  if (!proposal.value) return null
+  if (!presentationDeck.value && !itemRows.value.length) return null
   const frozen = proposal.value.branding_json as PublicProposalDto['branding_json'] | null | undefined
   const hasFrozen = frozen && typeof frozen === 'object' && Object.keys(frozen).length > 0
   const liveLogo =
@@ -700,6 +701,7 @@ const previewPublicProposal = computed((): PublicProposalDto | null => {
     client_location: clientLocation.value || null,
     snapshot_json: proposal.value.snapshot_json || null,
     branding_json: branding,
+    presentation_json: presentationDeck.value ?? undefined,
     items: itemRows.value.map((row, idx) => ({
       id: row.sku || `row-${idx}`,
       name: row.name || 'Line item',
@@ -932,9 +934,17 @@ async function runProposalAssist() {
     if (data.public_url) publicUrl.value = data.public_url
     await applyAssistSuggestion(data.suggestion)
     showSetupEditor.value = false
+    try {
+      const fresh = await $fetch<{ proposal: Proposal; items: ProposalItem[] }>(`/api/crm/proposals/${id.value}`, {
+        headers: authHeaders(),
+      })
+      hydrate(fresh.proposal, fresh.items || [])
+    } catch {
+      /* client state already updated from assist */
+    }
     applyPublicUrlFromProposal(proposal.value)
     if (!publicUrl.value) await preparePreviewLink()
-    assistMessage.value = 'Proposal ready — open the branded link in step 2, edit if needed, then Approve & publish at the top.'
+    assistMessage.value = 'Review the full proposal below, then click Publish when ready.'
   } catch (e: unknown) {
     const err = e as { data?: { message?: string }; message?: string }
     assistError.value = err?.data?.message ?? err?.message ?? 'Claude assist failed'
