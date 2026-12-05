@@ -28,6 +28,7 @@ services:
       args:
         - NUXT_PUBLIC_POCKETBASE_URL=${NUXT_PUBLIC_POCKETBASE_URL:-https://pb.webrankingreports.com}
         - APP_URL=${APP_URL:-https://webrankingreports.com}
+        - NUXT_PUBLIC_BUILD_ID=${NUXT_PUBLIC_BUILD_ID:-unknown}
     # Prebuilt images from GitHub Actions (fast deploy). Override WEB_IMAGE / WEB_IMAGE_TAG in infra/.env.
     image: ${WEB_IMAGE:-ghcr.io/vmainc/web-ranking-reports-web}:${WEB_IMAGE_TAG:-main}
     restart: unless-stopped

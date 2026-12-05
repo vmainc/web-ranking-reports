@@ -292,15 +292,15 @@
                   </button>
                 </td>
                 <td class="max-w-[280px] px-4 py-3 text-sm">
-                  <template v-if="kw.last_result_json?.url">
+                  <template v-if="safeRankingHref(kw.last_result_json?.url)">
                     <a
-                      :href="kw.last_result_json.url"
+                      :href="safeRankingHref(kw.last_result_json?.url)!"
                       target="_blank"
                       rel="noopener"
                       class="truncate block font-mono text-xs text-primary-600 hover:underline"
                       :title="rankingUrlTooltip(kw.last_result_json)"
                     >
-                      {{ rankingUrlPath(kw.last_result_json.url) }}
+                      {{ rankUrlPath(kw.last_result_json!.url!) }}
                     </a>
                   </template>
                   <span v-else class="text-surface-400">—</span>
@@ -386,7 +386,12 @@ import type { SiteRecord } from '~/types'
 import type { GoogleStatusResponse } from '~/composables/useGoogleIntegration'
 import { getSite } from '~/services/sites'
 import { useGoogleIntegration } from '~/composables/useGoogleIntegration'
-import { rankPositionDisplay, formatRankLocationDisplayName } from '~/utils/rankTrackingDisplay'
+import {
+  rankPositionDisplay,
+  formatRankLocationDisplayName,
+  safeRankingHref,
+  rankUrlPath,
+} from '~/utils/rankTrackingDisplay'
 
 interface RankKeyword {
   id: string
@@ -617,17 +622,6 @@ const sortedKeywords = computed(() => {
 function authHeaders(): Record<string, string> {
   const token = pb.authStore.token
   return token ? { Authorization: `Bearer ${token}` } : {}
-}
-
-/** Path (+ query) of the ranking URL so homepage vs inner pages is obvious in the table. */
-function rankingUrlPath(url: string): string {
-  try {
-    const u = new URL(url)
-    const path = `${u.pathname}${u.search || ''}`
-    return path || '/'
-  } catch {
-    return url
-  }
 }
 
 function positionDisplay(kw: RankKeyword) {

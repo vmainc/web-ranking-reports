@@ -171,6 +171,18 @@ describe('selectOrganicDomainMatches', () => {
     ).toBe('https://www.example.com/services')
   })
 
+  it('canonicalOrganicResultUrl rejects breadcrumb display text with › separators', () => {
+    expect(
+      canonicalOrganicResultUrl({
+        type: 'organic',
+        url: 'https://google.com/goto?url=CAESabc',
+        breadcrumb: 'https://danhigsonattorney.com › bankruptcy-attorney-ventura…',
+        domain: 'danhigsonattorney.com',
+        website_name: 'danhigsonattorney.com',
+      }),
+    ).toBe('https://danhigsonattorney.com')
+  })
+
   it('matches via breadcrumb when url/domain are google.com wrappers', () => {
     const items = [
       {
