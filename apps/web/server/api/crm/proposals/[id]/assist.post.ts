@@ -2,7 +2,7 @@ import { getMethod, readBody } from 'h3'
 import { getAdminPb, adminAuth, getUserIdFromRequest } from '~/server/utils/pbServer'
 import { requireCrmOwnerId } from '~/server/utils/workspace'
 import { getClaudeConfig } from '~/server/utils/claude'
-import { assertProposalOwned } from '~/server/utils/proposals'
+import { assertProposalOwned, ensureProposalPreviewLink } from '~/server/utils/proposals'
 import { listServicePackages } from '~/server/utils/proposalServicePackages'
 import { buildProposalDeckFallback } from '~/lib/proposalDeck'
 import { finalizeDeckForEngagement } from '~/lib/proposalDeckTemplate'
@@ -139,7 +139,12 @@ export default defineEventHandler(async (event) => {
       ...parsed,
       deck: finalizeDeckForEngagement(rawDeck, engagement_type, clientName),
     }
-    return { suggestion, engagement_type }
+    const previewProposal = await ensureProposalPreviewLink(pb, proposal as never, crmOwnerId)
+    const runtime = useRuntimeConfig()
+    const appUrl = String(runtime.public?.appUrl || runtime.appUrl || 'http://localhost:3000').replace(/\/+$/, '')
+    const public_token = String((previewProposal as { public_token?: string }).public_token || '')
+    const public_url = public_token ? `${appUrl}/p/${public_token}` : ''
+    return { suggestion, engagement_type, public_token, public_url }
   } catch (e) {
     const msg = e instanceof Error ? e.message : 'Parse error'
     throw createError({

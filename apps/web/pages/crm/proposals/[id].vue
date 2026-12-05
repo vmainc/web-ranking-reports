@@ -587,6 +587,11 @@ function applyGenerationBootstrap() {
   return true
 }
 
+function applyPublicUrlFromProposal(p?: { public_token?: string | null }) {
+  const token = p?.public_token || proposal.value?.public_token
+  if (token) publicUrl.value = `${appOrigin()}/p/${token}`
+}
+
 async function preparePreviewLink() {
   if (!proposal.value || proposal.value.status !== 'draft') return
   try {
@@ -596,8 +601,15 @@ async function preparePreviewLink() {
     )
     proposal.value = { ...proposal.value, ...data.proposal, public_token: data.public_token }
     publicUrl.value = data.public_url || publicUrl.value
-  } catch {
-    /* token may already exist */
+  } catch (e: unknown) {
+    const err = e as { statusCode?: number; data?: { message?: string }; message?: string }
+    applyPublicUrlFromProposal(proposal.value)
+    if (publicUrl.value) return
+    const msg = err?.data?.message ?? err?.message ?? 'Could not create preview link'
+    assistError.value =
+      err?.statusCode === 404
+        ? 'Server is on an older build — redeploy commit 95029ba or newer, then hard-refresh.'
+        : msg
   }
 }
 
@@ -763,9 +775,7 @@ function hydrate(p: Proposal, items: ProposalItem[]) {
       metadata_json: meta,
     }
   })
-  if (p.public_token) {
-    publicUrl.value = `${appOrigin()}/p/${p.public_token}`
-  }
+  applyPublicUrlFromProposal(p)
   const opts = p.acceptance_options_json || {}
   acceptanceOptions.mark_deal_won = opts.mark_deal_won !== false
   acceptanceOptions.convert_lead_to_client = opts.convert_lead_to_client !== false
@@ -902,7 +912,11 @@ async function runProposalAssist() {
   try {
     if (!servicePackages.value.length) await loadServicePackages()
     if (!previewBranding.value.colors?.primary) await loadPreviewBranding()
-    const data = await $fetch<{ suggestion: AssistSuggestion }>(`/api/crm/proposals/${id.value}/assist`, {
+    const data = await $fetch<{
+      suggestion: AssistSuggestion
+      public_url?: string
+      public_token?: string
+    }>(`/api/crm/proposals/${id.value}/assist`, {
       method: 'POST',
       headers: authHeaders(),
       body: {
@@ -912,9 +926,14 @@ async function runProposalAssist() {
         notes: assistNotes.value.trim() || undefined,
       },
     })
+    if (data.public_token && proposal.value) {
+      proposal.value = { ...proposal.value, public_token: data.public_token }
+    }
+    if (data.public_url) publicUrl.value = data.public_url
     await applyAssistSuggestion(data.suggestion)
     showSetupEditor.value = false
-    await preparePreviewLink()
+    applyPublicUrlFromProposal(proposal.value)
+    if (!publicUrl.value) await preparePreviewLink()
     assistMessage.value = 'Proposal ready — open the branded link in step 2, edit if needed, then Approve & publish at the top.'
   } catch (e: unknown) {
     const err = e as { data?: { message?: string }; message?: string }
