@@ -85,7 +85,7 @@
             <p class="mt-1 text-sm text-surface-600">
               One consistent branded deck for every client — cover, opportunity, 90-day plan, investment. Your
               <NuxtLink to="/agency" class="text-primary-600 hover:underline">Agency logo and colors</NuxtLink>
-              appear automatically on the link and PDF. Pick the service type, add notes (price, scope, client context), then generate.
+              appear on the link and PDF. Enter your quoted price first, then add optional scope notes.
             </p>
           </div>
           <div class="grid gap-3 sm:grid-cols-2">
@@ -100,13 +100,33 @@
                 </option>
               </select>
             </div>
+            <div>
+              <label class="block text-sm font-medium text-surface-700">{{ primaryQuotedPriceLabel(engagementType) }}</label>
+              <input
+                v-model="assistQuotedPrice"
+                type="text"
+                inputmode="decimal"
+                class="mt-1 w-full rounded-lg border border-surface-300 bg-white px-3 py-2 text-sm"
+                placeholder="e.g. 5000"
+              />
+            </div>
+            <div v-if="engagementUsesMonthlyRetainerPrice(engagementType)">
+              <label class="block text-sm font-medium text-surface-700">Monthly retainer rate (USD) *</label>
+              <input
+                v-model="assistQuotedMonthlyPrice"
+                type="text"
+                inputmode="decimal"
+                class="mt-1 w-full rounded-lg border border-surface-300 bg-white px-3 py-2 text-sm"
+                placeholder="e.g. 1500"
+              />
+            </div>
             <div class="sm:col-span-2">
-              <label class="block text-sm font-medium text-surface-700">Notes for Claude (optional)</label>
+              <label class="block text-sm font-medium text-surface-700">Scope &amp; client notes (optional)</label>
               <textarea
                 v-model="assistNotes"
                 rows="2"
                 class="mt-1 w-full rounded-lg border border-surface-300 px-3 py-2 text-sm"
-                placeholder="e.g. $5,000 attorney website at danhigsonattorney.com — 8 pages, no ecommerce"
+                placeholder="e.g. 8-page attorney site at danhigsonattorney.com, no ecommerce, include GBP setup"
               />
             </div>
           </div>
@@ -151,7 +171,8 @@
           <p v-if="itemsError" class="mt-2 text-sm text-red-600">{{ itemsError }}</p>
         </section>
         <p v-else-if="proposal.status === 'draft'" class="rounded-lg border border-dashed border-surface-300 px-4 py-8 text-center text-sm text-surface-500">
-          Choose a service type, add notes, and click <span class="font-medium text-surface-700">Generate proposal</span>.
+          Choose a service type, enter your <span class="font-medium text-surface-700">quoted price</span>, then click
+          <span class="font-medium text-surface-700">Generate proposal</span>.
         </p>
 
         <section
@@ -277,7 +298,10 @@
 <script setup lang="ts">
 import { canDeleteProposal, deleteProposalConfirmMessage } from '~/lib/proposalDelete'
 import {
+  engagementUsesMonthlyRetainerPrice,
   isProposalEngagementType,
+  parseQuotedPriceInput,
+  primaryQuotedPriceLabel,
   PROPOSAL_ENGAGEMENT_OPTIONS,
   type ProposalEngagementType,
 } from '~/lib/proposalEngagement'
@@ -323,6 +347,8 @@ const itemsError = ref('')
 const publicUrl = ref('')
 const servicePackages = ref<ProposalServicePackage[]>([])
 const engagementType = ref<ProposalEngagementType>('monthly_marketing')
+const assistQuotedPrice = ref('')
+const assistQuotedMonthlyPrice = ref('')
 const assistNotes = ref('')
 const assistPending = ref(false)
 const assistError = ref('')
@@ -520,6 +546,30 @@ function hydrate(p: Proposal, items: ProposalItem[]) {
 
 const autoGenerateFromRouteConsumed = ref(false)
 
+function applyQuotedPricesFromRouteQuery() {
+  const qPrice = route.query.quoted_price
+  const qMonthly = route.query.quoted_monthly_price
+  if (typeof qPrice === 'string' && qPrice.trim()) assistQuotedPrice.value = qPrice.trim()
+  if (typeof qMonthly === 'string' && qMonthly.trim()) assistQuotedMonthlyPrice.value = qMonthly.trim()
+}
+
+function resolveAssistQuotedPrices(): { quoted_price: number; quoted_monthly_price?: number } | null {
+  const quoted_price = parseQuotedPriceInput(assistQuotedPrice.value)
+  if (quoted_price == null) {
+    assistError.value = 'Enter your quoted price before generating.'
+    return null
+  }
+  if (engagementUsesMonthlyRetainerPrice(engagementType.value)) {
+    const quoted_monthly_price = parseQuotedPriceInput(assistQuotedMonthlyPrice.value)
+    if (quoted_monthly_price == null) {
+      assistError.value = 'Enter the monthly retainer rate.'
+      return null
+    }
+    return { quoted_price, quoted_monthly_price }
+  }
+  return { quoted_price }
+}
+
 async function maybeAutoGenerateFromRoute() {
   if (autoGenerateFromRouteConsumed.value || loadError.value || !proposal.value) return
   if (proposal.value.status !== 'draft' || presentationDeck.value) return
@@ -528,9 +578,12 @@ async function maybeAutoGenerateFromRoute() {
   if (!isProposalEngagementType(eng)) return
   autoGenerateFromRouteConsumed.value = true
   engagementType.value = eng
+  applyQuotedPricesFromRouteQuery()
   const nextQuery = { ...route.query }
   delete nextQuery.generate
   delete nextQuery.engagement
+  delete nextQuery.quoted_price
+  delete nextQuery.quoted_monthly_price
   await router.replace({ path: route.path, query: nextQuery })
   await runProposalAssist()
 }
@@ -592,6 +645,8 @@ async function loadPreviewBranding() {
 
 async function runProposalAssist() {
   if (!proposal.value || proposal.value.status !== 'draft') return
+  const prices = resolveAssistQuotedPrices()
+  if (!prices) return
   assistPending.value = true
   assistError.value = ''
   assistMessage.value = ''
@@ -603,6 +658,8 @@ async function runProposalAssist() {
       headers: authHeaders(),
       body: {
         engagement_type: engagementType.value,
+        quoted_price: prices.quoted_price,
+        quoted_monthly_price: prices.quoted_monthly_price,
         notes: assistNotes.value.trim() || undefined,
       },
     })

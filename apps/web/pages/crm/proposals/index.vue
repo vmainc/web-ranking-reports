@@ -104,7 +104,31 @@
             </option>
           </select>
         </div>
-        <p class="text-xs text-surface-500">We’ll create a draft and generate the branded deck. You can add notes and regenerate on the next screen.</p>
+        <div>
+          <label class="block text-sm font-medium text-surface-700">{{ primaryQuotedPriceLabel(form.engagement_type) }}</label>
+          <input
+            v-model="form.quoted_price"
+            type="text"
+            inputmode="decimal"
+            required
+            class="mt-1 w-full rounded-lg border border-surface-300 px-3 py-2 text-sm"
+            placeholder="e.g. 5000"
+          />
+        </div>
+        <div v-if="engagementUsesMonthlyRetainerPrice(form.engagement_type)">
+          <label class="block text-sm font-medium text-surface-700">Monthly retainer rate (USD) *</label>
+          <input
+            v-model="form.quoted_monthly_price"
+            type="text"
+            inputmode="decimal"
+            required
+            class="mt-1 w-full rounded-lg border border-surface-300 px-3 py-2 text-sm"
+            placeholder="e.g. 1500"
+          />
+        </div>
+        <p class="text-xs text-surface-500">
+          We’ll create a draft and open the generator with this price. Add scope notes on the next screen if you want.
+        </p>
         <p v-if="createError" class="text-sm text-red-600">{{ createError }}</p>
       </form>
       <template #footer>
@@ -123,6 +147,9 @@
 import { canDeleteProposal, deleteProposalConfirmMessage } from '~/lib/proposalDelete'
 import {
   defaultProposalTitleForEngagement,
+  engagementUsesMonthlyRetainerPrice,
+  parseQuotedPriceInput,
+  primaryQuotedPriceLabel,
   PROPOSAL_ENGAGEMENT_OPTIONS,
   type ProposalEngagementType,
 } from '~/lib/proposalEngagement'
@@ -141,6 +168,8 @@ const createError = ref('')
 const form = reactive({
   client: '',
   engagement_type: 'website_project' as ProposalEngagementType,
+  quoted_price: '',
+  quoted_monthly_price: '',
 })
 
 function authHeaders(): Record<string, string> {
@@ -168,6 +197,8 @@ async function openCreate() {
   createError.value = ''
   form.client = ''
   form.engagement_type = 'website_project'
+  form.quoted_price = ''
+  form.quoted_monthly_price = ''
   await loadClients()
   showCreate.value = true
 }
@@ -194,6 +225,22 @@ async function createProposal() {
   creating.value = true
   createError.value = ''
   try {
+    const quotedPrice = parseQuotedPriceInput(form.quoted_price)
+    if (quotedPrice == null) {
+      createError.value = 'Enter a valid price before continuing.'
+      creating.value = false
+      return
+    }
+    let quotedMonthly: number | undefined
+    if (engagementUsesMonthlyRetainerPrice(form.engagement_type)) {
+      const monthly = parseQuotedPriceInput(form.quoted_monthly_price)
+      if (monthly == null) {
+        createError.value = 'Enter the monthly retainer rate.'
+        creating.value = false
+        return
+      }
+      quotedMonthly = monthly
+    }
     const clientRecord = clients.value.find((c) => c.id === form.client)
     const title = defaultProposalTitleForEngagement(form.engagement_type, clientRecord)
     const data = await $fetch<{ proposal: { id: string } }>('/api/crm/proposals', {
@@ -206,9 +253,15 @@ async function createProposal() {
       },
     })
     showCreate.value = false
+    const query: Record<string, string> = {
+      generate: '1',
+      engagement: form.engagement_type,
+      quoted_price: String(quotedPrice),
+    }
+    if (quotedMonthly != null) query.quoted_monthly_price = String(quotedMonthly)
     await router.push({
       path: `/crm/proposals/${data.proposal.id}`,
-      query: { generate: '1', engagement: form.engagement_type },
+      query,
     })
   } catch (e: unknown) {
     const err = e as { data?: { message?: string }; message?: string }

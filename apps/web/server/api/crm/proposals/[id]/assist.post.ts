@@ -32,12 +32,29 @@ export default defineEventHandler(async (event) => {
   const body = (await readBody(event).catch(() => ({}))) as {
     engagement_type?: string
     notes?: string
+    quoted_price?: number | string
+    quoted_monthly_price?: number | string | null
   }
   const engagement_type = String(body.engagement_type || '').trim() as ProposalEngagementType
   if (!ENGAGEMENT_TYPES.has(engagement_type)) {
     throw createError({ statusCode: 400, message: 'Invalid engagement type' })
   }
   const notes = body.notes != null ? String(body.notes).trim().slice(0, 4000) : ''
+  const quoted_price = Number(body.quoted_price)
+  if (!Number.isFinite(quoted_price) || quoted_price < 0) {
+    throw createError({ statusCode: 400, message: 'Add your quoted price before generating the proposal.' })
+  }
+  let quoted_monthly_price: number | null = null
+  if (engagement_type === 'website_plus_retainer') {
+    const monthly = Number(body.quoted_monthly_price)
+    if (!Number.isFinite(monthly) || monthly < 0) {
+      throw createError({
+        statusCode: 400,
+        message: 'Add the monthly retainer rate for website + marketing proposals.',
+      })
+    }
+    quoted_monthly_price = monthly
+  }
 
   const pb = getAdminPb()
   await adminAuth(pb)
@@ -63,6 +80,8 @@ export default defineEventHandler(async (event) => {
     client_name: clientName,
     client_location: clientLocation || null,
     proposal_title: String((proposal as { title?: string }).title || ''),
+    quoted_price,
+    quoted_monthly_price,
     notes: notes || null,
     packages,
   }

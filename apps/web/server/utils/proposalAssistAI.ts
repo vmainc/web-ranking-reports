@@ -35,6 +35,10 @@ export type ProposalAssistInput = {
   client_name: string
   client_location?: string | null
   proposal_title: string
+  /** Primary quoted amount from the user (project or monthly, depending on engagement). */
+  quoted_price: number
+  /** Second line for website + retainer (ongoing monthly). */
+  quoted_monthly_price?: number | null
   notes?: string | null
   packages: ProposalServicePackage[]
 }
@@ -89,7 +93,7 @@ Rules:
 - deck is required (vma_deck). Structure is FIXED for every proposal: cover → THE OPPORTUNITY (exactly 4 pillars) → THE FIRST 90 DAYS (exactly 3 months, labels MONTH 01–03) → investment page. Only fill copy and numbers — do not rename sections or change counts.
 - Match tone of a premium agency PDF (like VMA): bold ALL-CAPS cover headline, concrete deliverables, preferred vs standard rate when notes mention a discount or included website.
 - line_items is required with at least one item. This is the full proposal pricing table.
-- When a line is based on a catalog package, set sku and tailor name, description, and unit_price for this client (notes may override catalog default price).
+- When a line is based on a catalog package, set sku and tailor name, description, and unit_price for this client. The agency owner's quoted_price and quoted_monthly_price in the prompt are authoritative — line_items and deck.investment preferred_rate/standard_rate must match those numbers unless notes explicitly add a second distinct charge.
 - sku must be from the catalog or null for a fully custom line; never invent skus.
 - billing_interval: one_time | month | year | custom — match engagement type (website → one_time, retainer → month).
 - For website_plus_retainer, use two line_items when appropriate (project + monthly).
@@ -107,11 +111,20 @@ export function buildProposalAssistUserPrompt(input: ProposalAssistInput): strin
     summary: (p.description_html || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 400),
   }))
   const notes = (input.notes || '').trim()
+  const priceLines = [
+    `Quoted price (use exactly in line_items and investment page): $${input.quoted_price.toLocaleString('en-US')}`,
+  ]
+  if (input.quoted_monthly_price != null && Number.isFinite(input.quoted_monthly_price)) {
+    priceLines.push(
+      `Quoted monthly retainer (use exactly for monthly line + preferred_rate when applicable): $${input.quoted_monthly_price.toLocaleString('en-US')}/month`,
+    )
+  }
   return [
     `Engagement type: ${engagementLabel(input.engagement_type)}`,
     `Client: ${input.client_name || 'Prospect'}`,
     input.client_location ? `Location: ${input.client_location}` : '',
     `Working title: ${input.proposal_title || 'Untitled'}`,
+    ...priceLines,
     notes ? `Agency notes: ${notes}` : '',
     '',
     'Service catalog (use only these skus):',

@@ -37,3 +37,33 @@ export function defaultProposalTitleForEngagement(
   const who = client?.company?.trim() || client?.name?.trim() || 'Client'
   return `${ENGAGEMENT_TITLE_PREFIX[engagement]} for ${who}`
 }
+
+/** Primary price field label on the new-proposal / generate step. */
+export function primaryQuotedPriceLabel(engagement: ProposalEngagementType): string {
+  switch (engagement) {
+    case 'monthly_marketing':
+      return 'Monthly rate (USD) *'
+    case 'website_project':
+      return 'Project price (USD) *'
+    case 'website_plus_retainer':
+      return 'Website build price (USD) *'
+    case 'add_on':
+      return 'Quoted price (USD) *'
+    default:
+      return 'Quoted price (USD) *'
+  }
+}
+
+export function engagementUsesMonthlyRetainerPrice(engagement: ProposalEngagementType): boolean {
+  return engagement === 'website_plus_retainer'
+}
+
+export function parseQuotedPriceInput(raw: string): number | null {
+  const cleaned = String(raw || '')
+    .replace(/[$,\s]/g, '')
+    .trim()
+  if (!cleaned) return null
+  const n = Number(cleaned)
+  if (!Number.isFinite(n) || n < 0) return null
+  return Math.round(n * 100) / 100
+}
