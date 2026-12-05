@@ -3,7 +3,7 @@
     <div class="mb-4 flex flex-wrap items-center justify-between gap-3 sm:mb-8 sm:gap-4">
       <div>
         <h1 class="text-2xl font-semibold text-surface-900">Proposals</h1>
-        <p class="mt-1 text-sm text-surface-500">Set price and notes, generate the deck, review and approve, then send the client link.</p>
+        <p class="mt-1 text-sm text-surface-500">Price and notes → generated branded link → review, edit, approve to publish for the client.</p>
       </div>
       <div class="flex flex-wrap gap-2">
         <NuxtLink
@@ -83,7 +83,7 @@
       <div v-if="!proposals.length" class="px-6 py-12 text-center text-sm text-surface-500">No proposals yet.</div>
     </div>
 
-    <CrmModal v-model="showCreate" title="New proposal — step 1 of 3">
+    <CrmModal v-model="showCreate" title="New proposal — step 1 of 2">
       <form id="create-proposal-form" class="space-y-3" @submit.prevent="createProposal">
         <div>
           <label class="block text-sm font-medium text-surface-700">Contact *</label>
@@ -136,7 +136,7 @@
           />
         </div>
         <p class="text-xs text-surface-500">
-          Step 2 opens automatically: we generate the branded proposal. You review and approve it before sending to the client.
+          Step 2 opens automatically with a branded preview link. Edit if needed, then use Approve and publish when the client should see it.
         </p>
         <p v-if="createError" class="text-sm text-red-600">{{ createError }}</p>
       </form>

@@ -17,13 +17,22 @@
       </div>
       <div class="flex flex-wrap gap-2">
         <button
-          v-if="proposal?.status === 'draft'"
+          v-if="proposal?.status === 'draft' && presentationDeck"
+          type="button"
+          class="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-500 disabled:opacity-60"
+          :disabled="sending || assistPending"
+          @click="approveAndSend"
+        >
+          {{ sending ? 'Publishing…' : 'Approve & publish to client' }}
+        </button>
+        <button
+          v-if="proposal?.status === 'draft' && presentationDeck"
           type="button"
           class="rounded-lg border border-surface-300 px-3 py-2 text-sm font-medium hover:bg-surface-50"
-          :disabled="saving || freezing"
-          @click="saveMeta"
+          :disabled="savingEdits"
+          @click="saveProposalEdits"
         >
-          Save
+          {{ savingEdits ? 'Saving…' : 'Save edits' }}
         </button>
         <button
           v-if="proposal && canDeleteProposal(proposal.status)"
@@ -81,14 +90,10 @@
           class="flex flex-wrap items-center gap-2 text-xs font-medium uppercase tracking-wide text-surface-500"
           aria-label="Proposal steps"
         >
-          <span class="rounded-full bg-primary-100 px-2.5 py-1 text-primary-800">1 · Setup</span>
+          <span class="rounded-full bg-primary-100 px-2.5 py-1 text-primary-800">1 · Setup &amp; generate</span>
           <span aria-hidden="true">→</span>
           <span :class="presentationDeck ? 'rounded-full bg-primary-100 px-2.5 py-1 text-primary-800' : 'rounded-full bg-surface-100 px-2.5 py-1'">
-            2 · Review
-          </span>
-          <span aria-hidden="true">→</span>
-          <span :class="draftApprovedForSend ? 'rounded-full bg-primary-100 px-2.5 py-1 text-primary-800' : 'rounded-full bg-surface-100 px-2.5 py-1'">
-            3 · Send
+            2 · Review link &amp; edit
           </span>
         </nav>
 
@@ -195,10 +200,90 @@
 
         <section v-if="presentationDeck" class="rounded-xl border border-surface-200 bg-slate-100 p-4 sm:p-6 space-y-4">
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <h2 class="text-sm font-semibold uppercase tracking-wide text-surface-600">Step 2 — Review</h2>
+            <h2 class="text-sm font-semibold uppercase tracking-wide text-surface-600">Step 2 — Branded proposal link</h2>
             <p v-if="itemRows.length" class="text-sm font-medium text-surface-800">Total {{ formatMoney(itemsTotal, form.currency) }}</p>
           </div>
-          <p class="text-sm text-surface-600">Scroll the preview, download PDF if you want, then approve when it’s ready for the client.</p>
+          <div v-if="publicUrl" class="rounded-lg border border-primary-200 bg-white p-4 space-y-2">
+            <p class="text-sm font-medium text-surface-900">Open the same link your client will get (branding, deck, accept &amp; PDF after you publish)</p>
+            <a :href="publicUrl" target="_blank" rel="noopener" class="break-all text-sm font-medium text-primary-600 hover:underline">{{ publicUrl }}</a>
+            <div class="flex flex-wrap gap-2 pt-1">
+              <a
+                :href="publicUrl"
+                target="_blank"
+                rel="noopener"
+                class="rounded-lg bg-primary-600 px-3 py-2 text-sm font-semibold text-white hover:bg-primary-500"
+              >
+                Open proposal link
+              </a>
+              <button
+                type="button"
+                class="rounded-lg border border-surface-300 bg-white px-3 py-2 text-sm font-medium hover:bg-surface-50"
+                @click="copyPublicUrl"
+              >
+                Copy link
+              </button>
+            </div>
+          </div>
+          <p v-else class="text-sm text-amber-800">Generating preview link… save again or click Regenerate if this stays empty.</p>
+
+          <details class="rounded-lg border border-surface-200 bg-white open:shadow-sm">
+            <summary class="cursor-pointer px-4 py-3 text-sm font-semibold text-surface-800">Edit text &amp; HTML</summary>
+            <div class="space-y-3 border-t border-surface-100 px-4 py-4">
+              <p class="text-xs text-surface-500">Plain text or light HTML. Save edits before publishing. Deck fields update the branded layout below.</p>
+              <div>
+                <label class="block text-sm font-medium text-surface-700">Proposal title</label>
+                <input v-model="form.title" type="text" class="mt-1 w-full rounded-lg border border-surface-300 px-3 py-2 text-sm" />
+              </div>
+              <div>
+                <label class="block text-sm font-medium text-surface-700">Overview (HTML or text)</label>
+                <textarea v-model="form.intro_html" rows="4" class="mt-1 w-full rounded-lg border border-surface-300 px-3 py-2 text-sm font-mono text-xs" />
+              </div>
+              <div>
+                <label class="block text-sm font-medium text-surface-700">Terms &amp; appendix (HTML or text)</label>
+                <textarea v-model="form.terms_html" rows="4" class="mt-1 w-full rounded-lg border border-surface-300 px-3 py-2 text-sm font-mono text-xs" />
+              </div>
+              <template v-if="presentationDeck">
+                <div>
+                  <label class="block text-sm font-medium text-surface-700">Deck — cover subhead</label>
+                  <input v-model="presentationDeck.cover.subhead" type="text" class="mt-1 w-full rounded-lg border border-surface-300 px-3 py-2 text-sm" />
+                </div>
+                <div>
+                  <label class="block text-sm font-medium text-surface-700">Deck — opportunity intro</label>
+                  <textarea v-model="presentationDeck.opportunity.intro" rows="3" class="mt-1 w-full rounded-lg border border-surface-300 px-3 py-2 text-sm" />
+                </div>
+                <div>
+                  <label class="block text-sm font-medium text-surface-700">Deck — investment intro</label>
+                  <textarea v-model="presentationDeck.investment.intro" rows="2" class="mt-1 w-full rounded-lg border border-surface-300 px-3 py-2 text-sm" />
+                </div>
+                <div>
+                  <label class="block text-sm font-medium text-surface-700">Deck — next steps</label>
+                  <textarea v-model="presentationDeck.investment.next_steps" rows="2" class="mt-1 w-full rounded-lg border border-surface-300 px-3 py-2 text-sm" />
+                </div>
+              </template>
+              <div class="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label class="block text-sm font-medium text-surface-700">Valid until</label>
+                  <input v-model="form.valid_until" type="date" class="mt-1 w-full rounded-lg border border-surface-300 px-3 py-2 text-sm" />
+                </div>
+                <div>
+                  <label class="block text-sm font-medium text-surface-700">Currency</label>
+                  <input v-model="form.currency" type="text" class="mt-1 w-full rounded-lg border border-surface-300 px-3 py-2 text-sm" />
+                </div>
+              </div>
+              <button
+                type="button"
+                class="rounded-lg bg-surface-800 px-3 py-2 text-sm font-semibold text-white hover:bg-surface-700 disabled:opacity-60"
+                :disabled="savingEdits"
+                @click="saveProposalEdits"
+              >
+                {{ savingEdits ? 'Saving…' : 'Save edits' }}
+              </button>
+              <p v-if="editsMessage" class="text-sm text-emerald-700">{{ editsMessage }}</p>
+              <p v-if="editsError" class="text-sm text-red-600">{{ editsError }}</p>
+            </div>
+          </details>
+
+          <p class="text-sm text-surface-600">In-app preview (matches the public link). Use <span class="font-medium">Approve &amp; publish</span> at the top when ready — then clients can accept and download PDF.</p>
           <div class="mx-auto overflow-hidden rounded-lg border border-surface-200 bg-white shadow-sm">
             <ProposalBrandedDeck
               :deck="presentationDeck"
@@ -210,28 +295,7 @@
             />
           </div>
           <p v-if="itemsError" class="mt-2 text-sm text-red-600">{{ itemsError }}</p>
-          <div v-if="proposal.status === 'draft'" class="flex flex-wrap items-center gap-2 border-t border-surface-200 pt-4">
-            <button
-              type="button"
-              class="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-500"
-              @click="approveForSending"
-            >
-              {{ draftApprovedForSend ? 'Approved for sending' : 'Approve for sending' }}
-            </button>
-            <a
-              v-if="publicUrl"
-              :href="publicUrl"
-              target="_blank"
-              rel="noopener"
-              class="rounded-lg border border-surface-300 bg-white px-3 py-2 text-sm font-medium text-surface-800 hover:bg-surface-50"
-            >
-              Open preview link
-            </a>
-            <p v-if="assistMessage" class="w-full text-sm text-emerald-700">{{ assistMessage }}</p>
-            <p v-if="draftApprovedForSend" class="w-full text-sm text-emerald-800">
-              Approved — finish details below and send to the client.
-            </p>
-          </div>
+          <p v-if="assistMessage" class="text-sm text-emerald-700">{{ assistMessage }}</p>
         </section>
         <p v-else-if="proposal.status === 'draft' && !assistPending" class="rounded-lg border border-dashed border-surface-300 px-4 py-8 text-center text-sm text-surface-500">
           Complete <span class="font-medium text-surface-700">step 1</span> above to generate the deck, or use
@@ -252,60 +316,10 @@
           </div>
         </section>
 
-        <section
-          v-if="proposal.status !== 'draft' || (presentationDeck && draftApprovedForSend)"
-          class="rounded-xl border border-surface-200 bg-white p-5 space-y-3"
-        >
-          <h2 class="text-sm font-semibold uppercase tracking-wide text-surface-500">
-            {{ proposal.status === 'draft' ? 'Step 3 — Send to client' : 'Proposal details' }}
-          </h2>
-          <p v-if="proposal.status === 'draft'" class="text-sm text-surface-600">
-            Adjust title or expiry if needed, then send. We freeze snapshot + branding and copy the public link.
-          </p>
-          <div class="grid gap-3 sm:grid-cols-2">
-            <div class="sm:col-span-2">
-              <label class="block text-sm font-medium text-surface-700">Proposal title</label>
-              <input
-                v-model="form.title"
-                type="text"
-                class="mt-1 w-full rounded-lg border border-surface-300 px-3 py-2 text-sm"
-                :disabled="proposal.status !== 'draft'"
-              />
-            </div>
-            <div>
-              <label class="block text-sm font-medium text-surface-700">Currency</label>
-              <input v-model="form.currency" type="text" class="mt-1 w-full rounded-lg border border-surface-300 px-3 py-2 text-sm" :disabled="proposal.status !== 'draft'" />
-            </div>
-            <div>
-              <label class="block text-sm font-medium text-surface-700">Valid until</label>
-              <input v-model="form.valid_until" type="date" class="mt-1 w-full rounded-lg border border-surface-300 px-3 py-2 text-sm" :disabled="proposal.status !== 'draft'" />
-            </div>
-          </div>
-          <div v-if="proposal.status === 'draft'" class="flex flex-wrap gap-2 pt-1">
-            <button
-              type="button"
-              class="rounded-lg border border-surface-300 px-3 py-2 text-sm font-medium hover:bg-surface-50 disabled:opacity-60"
-              :disabled="saving"
-              @click="saveMeta"
-            >
-              {{ saving ? 'Saving…' : 'Save details' }}
-            </button>
-            <button
-              type="button"
-              class="rounded-lg bg-primary-600 px-4 py-2 text-sm font-semibold text-white hover:bg-primary-500 disabled:opacity-60"
-              :disabled="sending || !presentationDeck"
-              @click="sendProposal"
-            >
-              {{ sending ? 'Sending…' : 'Send to client' }}
-            </button>
-          </div>
+        <section v-if="proposal.status !== 'draft'" class="rounded-xl border border-surface-200 bg-white p-5 space-y-3">
+          <h2 class="text-sm font-semibold uppercase tracking-wide text-surface-500">Published</h2>
+          <p class="text-sm text-surface-600">Clients can open the link, download PDF, and accept or decline.</p>
           <p v-if="metaError" class="text-sm text-red-600">{{ metaError }}</p>
-        </section>
-        <section
-          v-else-if="proposal.status === 'draft' && presentationDeck && !draftApprovedForSend"
-          class="rounded-xl border border-dashed border-amber-200 bg-amber-50/80 p-4 text-sm text-amber-900"
-        >
-          Approve the preview in step 2 before sending to the client.
         </section>
 
         <section class="rounded-xl border border-surface-200 bg-white p-5 space-y-3">
@@ -459,7 +473,9 @@ const assistPending = ref(false)
 const assistError = ref('')
 const assistMessage = ref('')
 const showSetupEditor = ref(false)
-const draftApprovedForSend = ref(false)
+const savingEdits = ref(false)
+const editsMessage = ref('')
+const editsError = ref('')
 const presentationDeck = ref<ProposalDeckPresentation | null>(null)
 const previewBranding = ref<{
   name?: string
@@ -571,13 +587,63 @@ function applyGenerationBootstrap() {
   return true
 }
 
-function approveForSending() {
-  if (!presentationDeck.value) {
-    assistError.value = 'Generate the proposal before approving.'
+async function preparePreviewLink() {
+  if (!proposal.value || proposal.value.status !== 'draft') return
+  try {
+    const data = await $fetch<{ proposal: Proposal; public_url: string; public_token: string }>(
+      `/api/crm/proposals/${id.value}/prepare-preview`,
+      { method: 'POST', headers: authHeaders() },
+    )
+    proposal.value = { ...proposal.value, ...data.proposal, public_token: data.public_token }
+    publicUrl.value = data.public_url || publicUrl.value
+  } catch {
+    /* token may already exist */
+  }
+}
+
+async function copyPublicUrl() {
+  if (!publicUrl.value || !import.meta.client) return
+  try {
+    await navigator.clipboard.writeText(publicUrl.value)
+    editsMessage.value = 'Link copied.'
+  } catch {
+    editsMessage.value = 'Copy the link manually from the box above.'
+  }
+}
+
+async function saveProposalEdits() {
+  if (!proposal.value || proposal.value.status !== 'draft') return
+  savingEdits.value = true
+  editsError.value = ''
+  editsMessage.value = ''
+  try {
+    await saveMeta()
+    if (metaError.value) throw new Error(metaError.value)
+    if (presentationDeck.value) {
+      await savePresentation(presentationDeck.value as unknown as Record<string, unknown>)
+    }
+    await preparePreviewLink()
+    editsMessage.value = 'Saved. Open the proposal link to see updates.'
+  } catch (e: unknown) {
+    const err = e as { data?: { message?: string }; message?: string }
+    editsError.value = err?.data?.message ?? err?.message ?? 'Save failed'
+  } finally {
+    savingEdits.value = false
+  }
+}
+
+async function approveAndSend() {
+  if (!proposal.value || !presentationDeck.value) return
+  if (!import.meta.client) return
+  if (
+    !window.confirm(
+      'Publish this proposal? The client link goes live — they can accept, decline, and download PDF. Snapshot and branding will be frozen.',
+    )
+  ) {
     return
   }
-  draftApprovedForSend.value = true
-  assistMessage.value = 'Approved — you can send to the client in step 3.'
+  await saveProposalEdits()
+  await sendProposal()
 }
 
 const previewPublicProposal = computed((): PublicProposalDto | null => {
@@ -710,9 +776,6 @@ function hydrate(p: Proposal, items: ProposalItem[]) {
   acceptMessage.value = ''
   acceptError.value = ''
   presentationDeck.value = normalizeProposalDeck((p as { presentation_json?: unknown }).presentation_json)
-  if (presentationDeck.value && p.status !== 'draft') {
-    draftApprovedForSend.value = true
-  }
   const b = p.branding_json as { logo_url?: string; colors?: Record<string, string> } | null | undefined
   if (b?.logo_url || b?.colors) {
     previewBranding.value = { logo_url: b.logo_url, colors: b.colors as typeof previewBranding.value.colors }
@@ -775,11 +838,11 @@ async function load() {
     if (!presentationDeck.value && !hasSetupInputs.value) {
       showSetupEditor.value = true
     }
-    if (presentationDeck.value && !route.query.generate) {
-      draftApprovedForSend.value = true
-    }
     applyGenerationBootstrap()
     await Promise.all([maybeAutoGenerateFromRoute(), loadPreviewBranding()])
+    if (presentationDeck.value && proposal.value?.status === 'draft') {
+      await preparePreviewLink()
+    }
   } catch (e: unknown) {
     const err = e as { data?: { message?: string }; message?: string }
     loadError.value = err?.data?.message ?? err?.message ?? 'Failed to load proposal'
@@ -833,7 +896,6 @@ async function runProposalAssist() {
   if (!proposal.value || proposal.value.status !== 'draft') return
   const prices = resolveAssistQuotedPrices()
   if (!prices) return
-  draftApprovedForSend.value = false
   assistPending.value = true
   assistError.value = ''
   assistMessage.value = ''
@@ -852,7 +914,8 @@ async function runProposalAssist() {
     })
     await applyAssistSuggestion(data.suggestion)
     showSetupEditor.value = false
-    assistMessage.value = 'Proposal ready — review the preview in step 2, then approve for sending.'
+    await preparePreviewLink()
+    assistMessage.value = 'Proposal ready — open the branded link in step 2, edit if needed, then Approve & publish at the top.'
   } catch (e: unknown) {
     const err = e as { data?: { message?: string }; message?: string }
     assistError.value = err?.data?.message ?? err?.message ?? 'Claude assist failed'
@@ -1069,6 +1132,7 @@ async function sendProposal() {
     )
     proposal.value = { ...proposal.value, ...data.proposal, public_token: data.public_token }
     publicUrl.value = data.public_url || `${appOrigin()}/p/${data.public_token}`
+    assistMessage.value = 'Published — client can use the link to view, download PDF, and accept.'
     if (import.meta.client && publicUrl.value) {
       try {
         await navigator.clipboard.writeText(publicUrl.value)
@@ -1211,7 +1275,6 @@ onMounted(() => {
 })
 watch(id, () => {
   autoGenerateFromRouteConsumed.value = false
-  draftApprovedForSend.value = false
   showSetupEditor.value = false
   void load()
 })

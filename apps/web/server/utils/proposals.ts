@@ -43,6 +43,25 @@ export function newPublicToken(): string {
   return `prop_${crypto.randomUUID().replace(/-/g, '')}`
 }
 
+/** Draft review: branded public URL works before send; full snapshot freezes on approve/send. */
+export async function ensureProposalPreviewLink(
+  pb: PocketBase,
+  proposal: { id: string; public_token?: string | null; branding_json?: unknown; user?: unknown },
+  ownerId: string,
+) {
+  const token =
+    typeof proposal.public_token === 'string' && proposal.public_token.trim()
+      ? proposal.public_token.trim()
+      : newPublicToken()
+  const branding_json = isProposalBrandingIncomplete(proposal.branding_json)
+    ? await loadFrozenBranding(pb, ownerId)
+    : proposal.branding_json
+  return await pb.collection('proposals').update(proposal.id, {
+    public_token: token,
+    branding_json,
+  })
+}
+
 export function calcItemsTotal(items: Array<{ qty: number; unit_price: number }>): number {
   return items.reduce((sum, i) => sum + Number(i.qty || 0) * Number(i.unit_price || 0), 0)
 }

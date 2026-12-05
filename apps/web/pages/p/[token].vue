@@ -6,6 +6,22 @@
       <p class="mt-3 text-sm text-slate-500">If the page looks broken, hard-refresh or open this link in a new window.</p>
     </div>
     <div v-else-if="proposal" class="py-8 px-2" style="background: linear-gradient(165deg, #f1f5f9 0%, #e2e8f0 45%, #f8fafc 100%);">
+      <div class="mx-auto mb-4 flex max-w-4xl flex-wrap items-center justify-between gap-3 px-2 print:hidden">
+        <p v-if="proposal.status === 'draft'" class="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+          Agency preview — not published yet. Your client will see accept and download after approval.
+        </p>
+        <p v-else class="text-sm text-slate-600">{{ proposal.title }}</p>
+        <button
+          v-if="canDownloadPdf"
+          type="button"
+          class="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-800 shadow-sm hover:bg-slate-50 disabled:opacity-60"
+          :disabled="pdfBusy"
+          @click="downloadPublicPdf"
+        >
+          {{ pdfBusy ? 'Preparing PDF…' : 'Download PDF' }}
+        </button>
+      </div>
+      <p v-if="pdfError" class="mx-auto mb-3 max-w-4xl px-2 text-sm text-red-600 print:hidden">{{ pdfError }}</p>
       <ProposalPublicView
         :proposal="proposal"
         :show-accept="true"
@@ -39,6 +55,34 @@ const errorMessage = computed(() => {
 
 const busy = ref(false)
 const actionError = ref('')
+const pdfBusy = ref(false)
+const pdfError = ref('')
+
+const canDownloadPdf = computed(() => {
+  const s = proposal.value?.status
+  return s === 'sent' || s === 'viewed' || s === 'accepted'
+})
+
+async function downloadPublicPdf() {
+  if (!token.value) return
+  pdfBusy.value = true
+  pdfError.value = ''
+  try {
+    const blob = await $fetch<Blob>(`/api/proposals/public/${token.value}/pdf`, { responseType: 'blob' })
+    if (!import.meta.client) return
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `${(proposal.value?.title || 'proposal').replace(/\s+/g, '-').toLowerCase()}.pdf`
+    a.click()
+    URL.revokeObjectURL(url)
+  } catch (e: unknown) {
+    const err = e as { data?: { message?: string }; message?: string }
+    pdfError.value = err?.data?.message ?? err?.message ?? 'Could not download PDF'
+  } finally {
+    pdfBusy.value = false
+  }
+}
 
 async function markViewed(p: PublicProposalDto) {
   if (!import.meta.client || !['sent', 'viewed'].includes(p.status)) return
