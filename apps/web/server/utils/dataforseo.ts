@@ -470,11 +470,16 @@ export function parseSerpRankResponse(
 
   const task = data.tasks[0]
   const firstResult = task?.result?.[0]
-  if (task?.status_code !== 20000) {
-    const msg = firstResult?.status_message ?? task?.status_message ?? 'DataForSEO task failed'
+  const taskCode = task?.status_code
+  const taskItems =
+    firstResult && Array.isArray(firstResult.items) ? firstResult.items.length : 0
+  if (taskCode !== 20000 && taskItems === 0) {
+    const baseMsg = firstResult?.status_message ?? task?.status_message ?? 'DataForSEO task failed'
+    const msg =
+      typeof taskCode === 'number' ? `${baseMsg} (task ${taskCode})` : baseMsg
     const debug = {
       ...baseDebug(),
-      taskStatusCode: task?.status_code ?? null,
+      taskStatusCode: taskCode ?? null,
       rankingStatus: 'api_error' as const,
       resolvedLocationCode: firstResult?.location_code ?? args.locationCode,
     }
@@ -487,6 +492,22 @@ export function parseSerpRankResponse(
         error: msg,
       }),
       debug,
+    )
+  }
+  if (taskCode !== 20000 && !firstResult) {
+    const msg =
+      typeof taskCode === 'number'
+        ? `DataForSEO task failed (task ${taskCode})`
+        : 'DataForSEO task failed'
+    return finish(
+      emptyResult({
+        domain: args.normalizedHostname,
+        fetchedAt: args.fetchedAt,
+        rankingStatus: 'api_error',
+        errorType: 'api',
+        error: msg,
+      }),
+      { ...baseDebug(), taskStatusCode: taskCode ?? null, rankingStatus: 'api_error' as const },
     )
   }
 
