@@ -3,6 +3,7 @@
 @import './app-light-surface.css';
 @import './app-theme-light.css';
 @import './report-document.css';
+@import './proposal-vma-deck.css';
 
 @tailwind base;
 @tailwind components;

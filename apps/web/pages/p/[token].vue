@@ -7,10 +7,14 @@
     </div>
     <div v-else-if="proposal" class="py-8 px-2" style="background: linear-gradient(165deg, #f1f5f9 0%, #e2e8f0 45%, #f8fafc 100%);">
       <div class="mx-auto mb-4 flex max-w-4xl flex-wrap items-center justify-between gap-3 px-2 print:hidden">
-        <p v-if="proposal.status === 'draft'" class="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
-          Agency preview — not published yet. Your client will see accept and download after approval.
-        </p>
-        <p v-else class="text-sm text-slate-600">{{ proposal.title }}</p>
+        <p class="text-sm text-slate-600">{{ proposal.title }}</p>
+        <a
+          v-if="proposal.id"
+          :href="`/crm/proposals/${proposal.id}`"
+          class="text-sm font-medium text-primary-600 hover:underline print:hidden"
+        >
+          Edit in CRM
+        </a>
         <button
           v-if="canDownloadPdf"
           type="button"
@@ -22,6 +26,9 @@
         </button>
       </div>
       <p v-if="pdfError" class="mx-auto mb-3 max-w-4xl px-2 text-sm text-red-600 print:hidden">{{ pdfError }}</p>
+      <p class="mx-auto mb-3 max-w-4xl px-2 text-xs text-slate-500 print:hidden">
+        If the deck looks empty, hard-refresh once (deploy or cache). The proposal should still load without JavaScript.
+      </p>
       <ProposalPublicView
         :proposal="proposal"
         :show-accept="true"

@@ -944,7 +944,12 @@ async function runProposalAssist() {
     }
     applyPublicUrlFromProposal(proposal.value)
     if (!publicUrl.value) await preparePreviewLink()
-    assistMessage.value = 'Review the full proposal below, then click Publish when ready.'
+    const dest = data.public_url || publicUrl.value
+    if (dest && import.meta.client) {
+      window.location.assign(dest)
+      return
+    }
+    assistMessage.value = 'Opening your proposal…'
   } catch (e: unknown) {
     const err = e as { data?: { message?: string }; message?: string }
     assistError.value = err?.data?.message ?? err?.message ?? 'Claude assist failed'

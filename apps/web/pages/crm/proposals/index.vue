@@ -136,7 +136,7 @@
           />
         </div>
         <p class="text-xs text-surface-500">
-          You’ll land on the full finished proposal. Review it, edit if needed, then Publish.
+          When generation finishes, you’ll go straight to the live proposal link.
         </p>
         <p v-if="createError" class="text-sm text-red-600">{{ createError }}</p>
       </form>

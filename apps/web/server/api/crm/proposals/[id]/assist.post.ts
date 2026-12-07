@@ -2,10 +2,13 @@ import { getMethod, readBody } from 'h3'
 import { getAdminPb, adminAuth, getUserIdFromRequest } from '~/server/utils/pbServer'
 import { requireCrmOwnerId } from '~/server/utils/workspace'
 import { getClaudeConfig } from '~/server/utils/claude'
+import { extractPocketBaseRelationId } from '~/server/utils/workspace'
 import {
   assertProposalOwned,
   calcItemsTotal,
   ensureProposalPreviewLink,
+  freezeProposalSnapshot,
+  logProposalActivity,
   replaceProposalItems,
 } from '~/server/utils/proposals'
 import { listServicePackages } from '~/server/utils/proposalServicePackages'
@@ -65,6 +68,10 @@ export default defineEventHandler(async (event) => {
   await adminAuth(pb)
   const crmOwnerId = await requireCrmOwnerId(pb, userId)
   const proposal = await assertProposalOwned(pb, id, crmOwnerId)
+  const proposalStatus = String((proposal as { status?: string }).status || '')
+  if (proposalStatus !== 'draft') {
+    throw createError({ statusCode: 400, message: 'Only draft proposals can be generated. Create a new version to regenerate.' })
+  }
   const expanded = await pb.collection('proposals').getOne(id, { expand: 'client' })
   const client = (expanded as { expand?: { client?: { name?: string; company?: string; mailing_city?: string; mailing_state?: string } } })
     .expand?.client
@@ -166,12 +173,34 @@ export default defineEventHandler(async (event) => {
     if (lineItems.length) {
       await replaceProposalItems(pb, crmOwnerId, id, lineItems)
     }
-    const previewProposal = await ensureProposalPreviewLink(pb, proposal as never, crmOwnerId)
+    let live = await ensureProposalPreviewLink(pb, { ...(proposal as object), id } as never, crmOwnerId)
+    live = await freezeProposalSnapshot(
+      pb,
+      {
+        id,
+        client: (expanded as { client?: unknown }).client,
+        site: (expanded as { site?: unknown }).site,
+        user: (expanded as { user?: unknown }).user,
+      },
+      crmOwnerId,
+    )
+    const public_token = String((live as { public_token?: string }).public_token || '')
+    const sentAt = new Date().toISOString()
+    await pb.collection('proposals').update(id, { status: 'sent', sent_at: sentAt })
+    const clientId = extractPocketBaseRelationId((expanded as { client?: unknown }).client)
+    if (clientId) {
+      await logProposalActivity(
+        pb,
+        crmOwnerId,
+        clientId,
+        'proposal_sent',
+        `Proposal live: ${suggestion.title}`,
+      )
+    }
     const runtime = useRuntimeConfig()
     const appUrl = String(runtime.public?.appUrl || runtime.appUrl || 'http://localhost:3000').replace(/\/+$/, '')
-    const public_token = String((previewProposal as { public_token?: string }).public_token || '')
     const public_url = public_token ? `${appUrl}/p/${public_token}` : ''
-    return { suggestion, engagement_type, public_token, public_url }
+    return { suggestion, engagement_type, public_token, public_url, published: true }
   } catch (e) {
     const msg = e instanceof Error ? e.message : 'Parse error'
     throw createError({
