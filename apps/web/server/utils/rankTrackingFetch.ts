@@ -392,11 +392,13 @@ export async function runRankFetchForSite(
       }
       let result = await fetchSerpRank(credentials, row.keyword, dom, fetchOpts)
       const allowSerpRetry = process.env.RANK_TRACKING_SERP_RETRY !== 'false'
+      const errMsg = String(result.error || '')
       const rateLimited =
-        /rate limit|too many|4020[29]|429/i.test(String(result.error || ''))
+        /rate limit|too many|4020[29]|429/i.test(errMsg)
+      const retryableTaskFailure = /4010[16]|task not found|no results|temporarily|try again/i.test(errMsg)
       if (
         allowSerpRetry &&
-        rateLimited &&
+        (rateLimited || retryableTaskFailure) &&
         isTransientRankingFailure(result.rankingStatus) &&
         !priorHasRanking(row.last_result_json, ctx)
       ) {

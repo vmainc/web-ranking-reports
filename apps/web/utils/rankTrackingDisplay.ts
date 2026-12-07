@@ -144,11 +144,41 @@ export function rankChangeClass(result: RankResultJson | null | undefined): stri
   return 'text-surface-500'
 }
 
-export function rankUrlPath(url: string): string {
+/** Strip SERP breadcrumb junk so :href is always a real origin when we show a link. */
+export function safeRankingHref(url: string | null | undefined): string | null {
+  const trimmed = String(url || '').trim()
+  if (!trimmed) return null
+  if (/[\s\u203a\u00bb]/.test(trimmed)) {
+    const hostMatch = trimmed.match(/^(https?:\/\/[^/\s\u203a]+)/i)
+    return hostMatch?.[1] ?? null
+  }
   try {
-    const u = new URL(url)
+    const u = new URL(trimmed)
+    if (!u.hostname.includes('.')) return null
+    return trimmed
+  } catch {
+    return null
+  }
+}
+
+export function rankUrlPath(url: string): string {
+  const trimmed = String(url || '').trim()
+  if (/[\s\u203a\u00bb]/.test(trimmed)) {
+    const hostMatch = trimmed.match(/^(https?:\/\/[^/\s\u203a]+)(\/[^?\s\u203a#]+)?/i)
+    if (hostMatch) {
+      try {
+        const u = new URL((hostMatch[1] || '') + (hostMatch[2] || '/'))
+        return `${u.pathname}${u.search || ''}` || '/'
+      } catch {
+        return '/'
+      }
+    }
+    return '/'
+  }
+  try {
+    const u = new URL(trimmed)
     return `${u.pathname}${u.search || ''}` || '/'
   } catch {
-    return url
+    return trimmed
   }
 }

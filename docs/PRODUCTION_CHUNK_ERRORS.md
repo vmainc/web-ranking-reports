@@ -10,6 +10,7 @@ Browser console: many `Failed to load resource: 503` on `/_nuxt/<hash>.js`. Rank
 2. **Stale HTML + new image** — cached page references old chunk hashes (fixed by `wrr-build-id` health check in PR #33+).
 3. **Cloudflare caching a bad edge response** — purge cache after deploy.
 4. **`web` restart loop** (OOM) — check `docker ps` and `docker logs web` on the VPS.
+5. **Cloudflare + Nuxt `rel=prefetch` (console 503, usually harmless)** — Nuxt used to emit `<link rel="prefetch" href="/_nuxt/*.js">` in the document head (DevTools points at line numbers in the HTML). Cloudflare answers those prefetch requests with **503** / `cf-speculation-refused`. **Normal** `<script type="module" src="/_nuxt/...">` loads still return **200**. We strip prefetch links in `nuxt.config` (`build:manifest` + `render:html`) so the console stays clean behind Cloudflare.
 
 ## Fix immediately (no code)
 

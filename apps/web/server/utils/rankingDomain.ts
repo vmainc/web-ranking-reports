@@ -160,18 +160,46 @@ function isGoogleSerpRedirectUrl(url: string): boolean {
   }
 }
 
+/** True when the string is a parseable https URL without SERP breadcrumb junk (spaces, ›, …). */
+function isValidLandingHttpUrl(url: string): boolean {
+  const s = url.trim()
+  if (!s.startsWith('http://') && !s.startsWith('https://')) return false
+  if (isGoogleSerpRedirectUrl(s)) return false
+  if (/[\s\u00a0\u203a\u00bb\u2026]/.test(s)) return false
+  try {
+    const u = new URL(s)
+    if (!u.hostname.includes('.')) return false
+    return true
+  } catch {
+    return false
+  }
+}
+
+/**
+ * DataForSEO sometimes returns breadcrumb as "https://example.com › page-title…"
+ * (display text, not a fetchable URL). Pull the leading scheme+host when present.
+ */
+function landingUrlFromSerpHint(hint: string): string {
+  const s = hint.trim()
+  if (!s) return ''
+  const m = s.match(/^(https?:\/\/[^\s\u00a0\u203a\u00bb]+)/i)
+  if (m && isValidLandingHttpUrl(m[1]!)) return m[1]!
+  if (isValidLandingHttpUrl(s)) return s
+  if (/^[a-z0-9.-]+\.[a-z]{2,}/i.test(s) && !/[\s\u203a\u00bb]/.test(s)) {
+    const bare = s.startsWith('http') ? s : `https://${s}`
+    return isValidLandingHttpUrl(bare) ? bare : ''
+  }
+  return ''
+}
+
 /** Prefer a real landing URL when DataForSEO returns a google.com redirect wrapper. */
 export function canonicalOrganicResultUrl(item: OrganicSerpItem): string {
   const raw = typeof item.url === 'string' ? item.url.trim() : ''
-  if (raw && !isGoogleSerpRedirectUrl(raw)) return raw
+  if (raw && isValidLandingHttpUrl(raw)) return raw
 
-  for (const hint of [item.breadcrumb, item.website_name]) {
-    const s = typeof hint === 'string' ? hint.trim() : ''
-    if (!s) continue
-    if (s.startsWith('http') && !isGoogleSerpRedirectUrl(s)) return s
-    if (/^[a-z0-9.-]+\.[a-z]{2,}/i.test(s) && !s.includes(' ')) {
-      return s.startsWith('http') ? s : `https://${s}`
-    }
+  for (const hint of [item.breadcrumb, item.website_name, raw]) {
+    const resolved = typeof hint === 'string' ? landingUrlFromSerpHint(hint) : ''
+    if (resolved) return resolved
   }
 
   const fromDomain = typeof item.domain === 'string' ? item.domain.trim() : ''
