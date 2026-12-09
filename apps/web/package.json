@@ -8,7 +8,7 @@
   "scripts": {
     "prepare": "node scripts/ensure-nuxt-schema.mjs && nuxt prepare",
     "predev": "npm run prepare",
-    "prebuild": "npm run prepare",
+    "prebuild": "npm run prepare && cp assets/css/proposal-vma-deck.css public/proposal-vma-deck.css",
     "clean": "nuxi cleanup",
     "fix-nuxt": "nuxi cleanup && npm run prepare",
     "fix-dev": "nuxi cleanup && rm -rf .nuxt node_modules/.vite && npm run prepare",

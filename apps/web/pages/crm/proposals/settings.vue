@@ -2,15 +2,15 @@
   <div class="mx-auto w-full max-w-3xl px-4 py-4 sm:px-6 sm:py-8">
     <div class="mb-6">
       <NuxtLink to="/crm/proposals" class="text-sm text-surface-500 hover:text-primary-600">← Proposals</NuxtLink>
-      <h1 class="mt-2 text-2xl font-semibold text-surface-900">Service packages &amp; template</h1>
+      <h1 class="mt-2 text-2xl font-semibold text-surface-900">Proposal template</h1>
       <p class="mt-1 text-sm text-surface-500">
-        Service packages feed Claude with default scope and pricing. Set your logo and colors under Agency — every proposal uses the same VMA deck layout.
+        Default intro, terms, and currency for new proposals. Each quote uses your entered price and special notes — not a fixed product list. Logo and colors live under Agency.
       </p>
     </div>
 
     <CrmSubNav />
 
-    <CrmProposalServicePackagesSettings title="Service packages" :compact="false" />
+    <CrmProposalServicePackagesSettings title="Defaults" :compact="false" />
   </div>
 </template>
 

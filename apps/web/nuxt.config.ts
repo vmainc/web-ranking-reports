@@ -57,10 +57,15 @@ export default defineNuxtConfig({
   components: [
     {
       path: '~/components',
-      ignore: ['**/marketing/**'],
+      ignore: ['**/marketing/**', '**/crm/**'],
     },
     {
       path: '~/components/marketing',
+      pathPrefix: false,
+    },
+    /** CRM SFCs use <CrmModal> and <ProposalPublicView> (no Crm prefix on proposal deck). */
+    {
+      path: '~/components/crm',
       pathPrefix: false,
     },
   ],
@@ -90,6 +95,8 @@ export default defineNuxtConfig({
     '/_nuxt/**': { headers: { 'cache-control': 'public, max-age=31536000, immutable' } },
     /** Public proposal links must SSR and never be cached with stale script references. */
     '/p/**': { ssr: true, headers: { 'cache-control': 'no-store, must-revalidate' } },
+    /** Stable deck CSS (not hashed); short cache so deploy picks up file changes without stale HTML coupling. */
+    '/proposal-vma-deck.css': { headers: { 'cache-control': 'public, max-age=3600' } },
     /** App HTML must not be cached across deploys (stale HTML → missing `/_nuxt/*` hashes). */
     '/sites/**': { headers: { 'cache-control': 'no-store, must-revalidate' } },
     '/dashboard/**': { headers: { 'cache-control': 'no-store, must-revalidate' } },

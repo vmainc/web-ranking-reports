@@ -18,14 +18,14 @@
       class="proposal-public__accept print:hidden"
       :class="deck ? 'proposal-public__accept--deck' : 'proposal-public__section'"
     >
-      <h2>Accept this proposal</h2>
+      <h2 class="proposal-public__accept-title">Accept this proposal</h2>
       <form class="space-y-3" @submit.prevent="$emit('accept', { name: acceptName, email: acceptEmail })">
         <div>
-          <label class="block text-sm font-medium">Your name *</label>
+          <label class="proposal-public__accept-label">Your name *</label>
           <input v-model="acceptName" required type="text" class="proposal-public__input" />
         </div>
         <div>
-          <label class="block text-sm font-medium">Email</label>
+          <label class="proposal-public__accept-label">Email</label>
           <input v-model="acceptEmail" type="email" class="proposal-public__input" />
         </div>
         <div class="flex flex-wrap gap-2">
@@ -158,23 +158,44 @@ const canRespond = computed(() => ['sent', 'viewed'].includes(props.proposal.sta
   line-height: 1.2;
   margin: 0;
 }
-.proposal-public__section,
-.proposal-public__accept--deck {
+.proposal-public__accept {
   max-width: 52rem;
-  margin: 0 auto 2rem;
-  padding: 0 1.25rem;
+  margin: 1.5rem auto 2rem;
+  padding: 1.25rem 1.5rem;
+  font-family: system-ui, sans-serif;
+  color: #0f172a;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 0.75rem;
+  box-shadow: 0 1px 3px color-mix(in srgb, #0f172a 8%, transparent);
 }
 .proposal-public__accept--deck {
-  padding-top: 1rem;
-  font-family: system-ui, sans-serif;
+  margin-top: 1.75rem;
+}
+.proposal-public__accept-title {
+  margin: 0 0 1rem;
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1.3;
+  color: #0f172a;
+}
+.proposal-public__accept-label {
+  display: block;
+  margin-bottom: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: #334155;
 }
 .proposal-public__input {
   width: 100%;
-  margin-top: 0.25rem;
+  margin-top: 0.35rem;
   border: 1px solid #cbd5e1;
   border-radius: 0.5rem;
   padding: 0.5rem 0.75rem;
   font-family: system-ui, sans-serif;
+  color: #0f172a;
+  background: #ffffff;
+  -webkit-text-fill-color: currentColor;
 }
 .proposal-public__btn {
   font-family: system-ui, sans-serif;

@@ -36,7 +36,7 @@ function checkHealth(){
       if(!h||!h.build||!local||local==='dev')return;
       if(h.build!==local)reload('/_nuxt/');
     })
-    .catch(function(){reload('/_nuxt/');});
+    .catch(function(){/* origin blip — SSR content should stay visible; do not reload-loop */});
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',checkHealth);
 else setTimeout(checkHealth,80);

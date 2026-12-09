@@ -8,8 +8,9 @@ Browser console: many `Failed to load resource: 503` on `/_nuxt/<hash>.js`. Rank
 
 1. **Deploy window** — `docker compose … up` restarts the `web` container for 30–90s; Cloudflare returns **503** when origin is unreachable.
 2. **Stale HTML + new image** — cached page references old chunk hashes (fixed by `wrr-build-id` health check in PR #33+).
-3. **Cloudflare caching a bad edge response** — purge cache after deploy.
-4. **`web` restart loop** (OOM) — check `docker ps` and `docker logs web` on the VPS.
+3. **Cloudflare caching a bad edge response** — especially **`/_nuxt/*` with `immutable`**: a brief origin 503 during deploy can be cached at the edge for hours. Purge **Everything** or enable **Development Mode** after deploy. Prefer a cache rule: **Do not cache** when origin status ≠ 200 for `/_nuxt/*`.
+4. **Proposal `/p/*` looks empty while chunks 503** — app CSS normally loads only via JS chunks. After deploy, `/p/*` also links **`/proposal-vma-deck.css`** so the deck should render even when `/_nuxt/*.js` fails.
+5. **`web` restart loop** (OOM) — check `docker ps` and `docker logs web` on the VPS.
 
 ## Fix immediately (no code)
 

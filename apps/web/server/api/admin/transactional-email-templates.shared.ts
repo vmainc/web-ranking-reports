@@ -15,6 +15,8 @@ export const TRANSACTIONAL_TEMPLATE_IDS = [
   'lead_form_submission',
   'website_audit_report',
   'website_audit_owner_notify',
+  'proposal_accepted_notify',
+  'proposal_sent_to_client',
 ] as const
 
 export type TransactionalTemplateId = (typeof TRANSACTIONAL_TEMPLATE_IDS)[number]

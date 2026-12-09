@@ -8,10 +8,9 @@ import {
   calcItemsTotal,
   ensureProposalPreviewLink,
   freezeProposalSnapshot,
-  logProposalActivity,
   replaceProposalItems,
 } from '~/server/utils/proposals'
-import { listServicePackages } from '~/server/utils/proposalServicePackages'
+import { deliverPublishedProposal } from '~/server/utils/proposalDeliver'
 import { buildProposalDeckFallback } from '~/lib/proposalDeck'
 import { finalizeDeckForEngagement } from '~/lib/proposalDeckTemplate'
 import {
@@ -86,7 +85,6 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  const packages = await listServicePackages(pb, crmOwnerId, { activeOnly: true })
   const input = {
     engagement_type,
     client_name: clientName,
@@ -95,7 +93,7 @@ export default defineEventHandler(async (event) => {
     quoted_price,
     quoted_monthly_price,
     notes: notes || null,
-    packages,
+    packages: [],
   }
 
   const endpoint = process.env.CLAUDE_API_URL || 'https://api.anthropic.com/v1/messages'
@@ -187,20 +185,22 @@ export default defineEventHandler(async (event) => {
     const public_token = String((live as { public_token?: string }).public_token || '')
     const sentAt = new Date().toISOString()
     await pb.collection('proposals').update(id, { status: 'sent', sent_at: sentAt })
-    const clientId = extractPocketBaseRelationId((expanded as { client?: unknown }).client)
-    if (clientId) {
-      await logProposalActivity(
-        pb,
-        crmOwnerId,
-        clientId,
-        'proposal_sent',
-        `Proposal live: ${suggestion.title}`,
-      )
-    }
     const runtime = useRuntimeConfig()
     const appUrl = String(runtime.public?.appUrl || runtime.appUrl || 'http://localhost:3000').replace(/\/+$/, '')
     const public_url = public_token ? `${appUrl}/p/${public_token}` : ''
-    return { suggestion, engagement_type, public_token, public_url, published: true }
+    const clientId = extractPocketBaseRelationId((expanded as { client?: unknown }).client)
+    let delivery: Awaited<ReturnType<typeof deliverPublishedProposal>> | null = null
+    if (clientId && public_url) {
+      delivery = await deliverPublishedProposal(pb, {
+        crmOwnerId,
+        clientId,
+        proposalTitle: suggestion.title,
+        publicUrl: public_url,
+        sentAt,
+        sendEmail: true,
+      })
+    }
+    return { suggestion, engagement_type, public_token, public_url, published: true, delivery }
   } catch (e) {
     const msg = e instanceof Error ? e.message : 'Parse error'
     throw createError({

@@ -26,13 +26,13 @@
           {{ sending ? 'Publishing…' : 'Publish' }}
         </button>
         <button
-          v-if="proposal?.status === 'draft' && presentationDeck"
+          v-if="canEditContent && presentationDeck"
           type="button"
           class="rounded-lg border border-surface-300 px-3 py-2 text-sm font-medium hover:bg-surface-50"
           :disabled="savingEdits"
           @click="saveProposalEdits"
         >
-          {{ savingEdits ? 'Saving…' : 'Save edits' }}
+          {{ savingEdits ? 'Saving…' : 'Save content' }}
         </button>
         <button
           v-if="proposal && canDeleteProposal(proposal.status)"
@@ -70,13 +70,50 @@
           {{ pdfPending ? 'PDF…' : 'Download PDF' }}
         </button>
         <button
-          v-if="proposal && proposal.status !== 'draft' && ['sent', 'viewed'].includes(proposal.status)"
+          v-if="proposal && proposal.status !== 'draft' && publicUrl"
           type="button"
           class="rounded-lg bg-primary-600 px-3 py-2 text-sm font-semibold text-white hover:bg-primary-500"
-          :disabled="sending"
-          @click="sendProposal"
+          @click="copyPublicUrl"
         >
-          Copy public link
+          {{ shareCopied ? 'Link copied' : 'Copy client link' }}
+        </button>
+        <a
+          v-if="proposal && proposal.status !== 'draft' && publicUrl"
+          :href="publicUrl"
+          target="_blank"
+          rel="noopener"
+          class="rounded-lg border border-surface-300 px-3 py-2 text-sm font-medium hover:bg-surface-50"
+        >
+          Open client link
+        </a>
+      </div>
+    </div>
+
+    <div
+      v-if="proposal && proposal.status !== 'draft' && publicUrl"
+      class="mb-6 rounded-xl border border-primary-200 bg-primary-50/50 p-4 print:hidden"
+    >
+      <p class="text-sm font-semibold text-surface-900">Share with your client</p>
+      <p class="mt-1 text-sm text-surface-600">
+        Anyone with this link can view the proposal<span v-if="['sent', 'viewed'].includes(proposal.status)"> and accept or decline</span>.
+        Status: <span class="capitalize font-medium">{{ proposal.status }}</span>
+      </p>
+      <p class="mt-2 break-all rounded-lg border border-primary-100 bg-white px-3 py-2 text-sm text-surface-800">{{ publicUrl }}</p>
+      <div class="mt-3 flex flex-wrap gap-2">
+        <button
+          type="button"
+          class="rounded-lg bg-primary-600 px-3 py-2 text-sm font-semibold text-white hover:bg-primary-500"
+          @click="copyPublicUrl"
+        >
+          {{ shareCopied ? 'Copied!' : 'Copy link' }}
+        </button>
+        <button
+          v-if="canNativeShare"
+          type="button"
+          class="rounded-lg border border-surface-300 bg-white px-3 py-2 text-sm font-medium hover:bg-surface-50"
+          @click="sharePublicUrl"
+        >
+          Share…
         </button>
       </div>
     </div>
@@ -167,7 +204,7 @@
                   v-model="assistNotes"
                   rows="3"
                   class="mt-1 w-full rounded-lg border border-surface-300 px-3 py-2 text-sm"
-                  placeholder="Scope, URL, timeline, inclusions — Claude uses this when building the deck."
+                  placeholder="Full scope for this quote: features, URL, timeline, inclusions/exclusions — Claude builds line items and deck from this."
                 />
               </div>
             </div>
@@ -203,8 +240,7 @@
             <div>
               <h2 class="text-lg font-semibold text-surface-900">Finished proposal</h2>
               <p class="mt-1 text-sm text-surface-600">
-                This is what your client will see after you click <span class="font-medium">Publish</span>.
-                Scroll the full deck, then publish or edit text.
+                Edit content above, then preview below. Publish when you&apos;re ready to email the client link.
               </p>
             </div>
             <p v-if="itemRows.length" class="text-sm font-semibold text-surface-900">
@@ -212,7 +248,9 @@
             </p>
           </div>
           <div v-if="publicUrl" class="rounded-lg border border-primary-200 bg-primary-50/40 p-4 space-y-2">
-            <p class="text-sm font-medium text-surface-900">Preview link (draft until you publish)</p>
+            <p class="text-sm font-medium text-surface-900">
+              {{ proposal?.status === 'draft' ? 'Preview link (draft until you publish)' : 'Live client link' }}
+            </p>
             <a :href="publicUrl" target="_blank" rel="noopener" class="break-all text-sm font-medium text-primary-600 hover:underline">{{ publicUrl }}</a>
             <div class="flex flex-wrap gap-2 pt-1">
               <a
@@ -234,64 +272,28 @@
           </div>
           <p v-else class="text-sm text-amber-800">Generating preview link… save again or click Regenerate if this stays empty.</p>
 
-          <details class="rounded-lg border border-surface-200 bg-white open:shadow-sm">
-            <summary class="cursor-pointer px-4 py-3 text-sm font-semibold text-surface-800">Edit text &amp; HTML</summary>
-            <div class="space-y-3 border-t border-surface-100 px-4 py-4">
-              <p class="text-xs text-surface-500">Plain text or light HTML. Save edits before publishing. Deck fields update the branded layout below.</p>
-              <div>
-                <label class="block text-sm font-medium text-surface-700">Proposal title</label>
-                <input v-model="form.title" type="text" class="mt-1 w-full rounded-lg border border-surface-300 px-3 py-2 text-sm" />
-              </div>
-              <div>
-                <label class="block text-sm font-medium text-surface-700">Overview (HTML or text)</label>
-                <textarea v-model="form.intro_html" rows="4" class="mt-1 w-full rounded-lg border border-surface-300 px-3 py-2 text-sm font-mono text-xs" />
-              </div>
-              <div>
-                <label class="block text-sm font-medium text-surface-700">Terms &amp; appendix (HTML or text)</label>
-                <textarea v-model="form.terms_html" rows="4" class="mt-1 w-full rounded-lg border border-surface-300 px-3 py-2 text-sm font-mono text-xs" />
-              </div>
-              <template v-if="presentationDeck">
-                <div>
-                  <label class="block text-sm font-medium text-surface-700">Deck — cover subhead</label>
-                  <input v-model="presentationDeck.cover.subhead" type="text" class="mt-1 w-full rounded-lg border border-surface-300 px-3 py-2 text-sm" />
-                </div>
-                <div>
-                  <label class="block text-sm font-medium text-surface-700">Deck — opportunity intro</label>
-                  <textarea v-model="presentationDeck.opportunity.intro" rows="3" class="mt-1 w-full rounded-lg border border-surface-300 px-3 py-2 text-sm" />
-                </div>
-                <div>
-                  <label class="block text-sm font-medium text-surface-700">Deck — investment intro</label>
-                  <textarea v-model="presentationDeck.investment.intro" rows="2" class="mt-1 w-full rounded-lg border border-surface-300 px-3 py-2 text-sm" />
-                </div>
-                <div>
-                  <label class="block text-sm font-medium text-surface-700">Deck — next steps</label>
-                  <textarea v-model="presentationDeck.investment.next_steps" rows="2" class="mt-1 w-full rounded-lg border border-surface-300 px-3 py-2 text-sm" />
-                </div>
-              </template>
-              <div class="grid gap-3 sm:grid-cols-2">
-                <div>
-                  <label class="block text-sm font-medium text-surface-700">Valid until</label>
-                  <input v-model="form.valid_until" type="date" class="mt-1 w-full rounded-lg border border-surface-300 px-3 py-2 text-sm" />
-                </div>
-                <div>
-                  <label class="block text-sm font-medium text-surface-700">Currency</label>
-                  <input v-model="form.currency" type="text" class="mt-1 w-full rounded-lg border border-surface-300 px-3 py-2 text-sm" />
-                </div>
-              </div>
+          <ProposalContentEditor
+            v-if="canEditContent && presentationDeck"
+            :form="form"
+            :deck="presentationDeck"
+            :items="itemRows"
+            :proposal-status="proposal.status"
+          >
+            <template #actions>
               <button
                 type="button"
                 class="rounded-lg bg-surface-800 px-3 py-2 text-sm font-semibold text-white hover:bg-surface-700 disabled:opacity-60"
                 :disabled="savingEdits"
                 @click="saveProposalEdits"
               >
-                {{ savingEdits ? 'Saving…' : 'Save edits' }}
+                {{ savingEdits ? 'Saving…' : 'Save content' }}
               </button>
-              <p v-if="editsMessage" class="text-sm text-emerald-700">{{ editsMessage }}</p>
-              <p v-if="editsError" class="text-sm text-red-600">{{ editsError }}</p>
-            </div>
-          </details>
+            </template>
+          </ProposalContentEditor>
+          <p v-if="editsMessage" class="text-sm text-emerald-700">{{ editsMessage }}</p>
+          <p v-if="editsError" class="text-sm text-red-600">{{ editsError }}</p>
 
-          <div class="overflow-hidden rounded-xl border border-surface-200 bg-slate-100 shadow-sm">
+          <div v-if="presentationDeck" class="overflow-hidden rounded-xl border border-surface-200 bg-slate-100 shadow-sm">
             <ProposalPublicView :proposal="previewPublicProposal" :show-accept="false" />
           </div>
           <p v-if="itemsError" class="mt-2 text-sm text-red-600">{{ itemsError }}</p>
@@ -418,7 +420,7 @@ import {
 import { takeProposalGenerateBootstrap } from '~/lib/proposalGenerateBootstrap'
 import type { PublicProposalDto } from '~/components/crm/ProposalPublicView.vue'
 import { normalizeProposalDeck, type ProposalDeckPresentation } from '~/lib/proposalDeck'
-import type { Proposal, ProposalAcceptanceOptions, ProposalItem, ProposalServicePackage } from '~/types'
+import type { Proposal, ProposalAcceptanceOptions, ProposalItem } from '~/types'
 
 type AssistLineItem = {
   sku?: string | null
@@ -464,7 +466,10 @@ const pdfPending = ref(false)
 const metaError = ref('')
 const itemsError = ref('')
 const publicUrl = ref('')
-const servicePackages = ref<ProposalServicePackage[]>([])
+const shareCopied = ref(false)
+const canNativeShare = computed(
+  () => import.meta.client && typeof navigator !== 'undefined' && typeof navigator.share === 'function',
+)
 const engagementType = ref<ProposalEngagementType>('monthly_marketing')
 const assistQuotedPrice = ref('')
 const assistQuotedMonthlyPrice = ref('')
@@ -534,6 +539,10 @@ const itemRows = ref<ItemRow[]>([])
 
 const itemsTotal = computed(() =>
   itemRows.value.reduce((s, r) => s + Number(r.qty || 0) * Number(r.unit_price || 0), 0),
+)
+
+const canEditContent = computed(() =>
+  proposal.value ? ['draft', 'sent', 'viewed'].includes(proposal.value.status) : false,
 )
 
 const previewColors = computed(() => ({
@@ -617,14 +626,32 @@ async function copyPublicUrl() {
   if (!publicUrl.value || !import.meta.client) return
   try {
     await navigator.clipboard.writeText(publicUrl.value)
+    shareCopied.value = true
     editsMessage.value = 'Link copied.'
+    assistMessage.value = 'Link copied — paste into email or text to share.'
+    window.setTimeout(() => {
+      shareCopied.value = false
+    }, 2500)
   } catch {
     editsMessage.value = 'Copy the link manually from the box above.'
   }
 }
 
+async function sharePublicUrl() {
+  if (!publicUrl.value || !import.meta.client || !navigator.share) return
+  try {
+    await navigator.share({
+      title: proposal.value?.title || 'Proposal',
+      text: 'Review our proposal:',
+      url: publicUrl.value,
+    })
+  } catch {
+    await copyPublicUrl()
+  }
+}
+
 async function saveProposalEdits() {
-  if (!proposal.value || proposal.value.status !== 'draft') return
+  if (!proposal.value || !canEditContent.value) return
   savingEdits.value = true
   editsError.value = ''
   editsMessage.value = ''
@@ -634,8 +661,13 @@ async function saveProposalEdits() {
     if (presentationDeck.value) {
       await savePresentation(presentationDeck.value as unknown as Record<string, unknown>)
     }
-    await preparePreviewLink()
-    editsMessage.value = 'Saved. Open the proposal link to see updates.'
+    if (itemRows.value.length) await saveItems()
+    if (itemsError.value) throw new Error(itemsError.value)
+    if (proposal.value.status === 'draft') await preparePreviewLink()
+    editsMessage.value =
+      proposal.value.status === 'draft'
+        ? 'Saved. Preview updates below and on the client link after publish.'
+        : 'Saved. The live client link is updated.'
   } catch (e: unknown) {
     const err = e as { data?: { message?: string }; message?: string }
     editsError.value = err?.data?.message ?? err?.message ?? 'Save failed'
@@ -649,7 +681,7 @@ async function approveAndSend() {
   if (!import.meta.client) return
   if (
     !window.confirm(
-      'Publish this proposal? The client link goes live — they can accept, decline, and download PDF. Snapshot and branding will be frozen.',
+      'Publish this proposal? We’ll email the link to the contact (if they have an email), log it on their CRM timeline, and turn the link live for accept/decline and PDF.',
     )
   ) {
     return
@@ -855,24 +887,15 @@ async function load() {
     if (presentationDeck.value && proposal.value?.status === 'draft') {
       await preparePreviewLink()
     }
+    if (proposal.value?.status !== 'draft') {
+      applyPublicUrlFromProposal(proposal.value)
+    }
   } catch (e: unknown) {
     const err = e as { data?: { message?: string }; message?: string }
     loadError.value = err?.data?.message ?? err?.message ?? 'Failed to load proposal'
     proposal.value = null
   } finally {
     pending.value = false
-  }
-}
-
-async function loadServicePackages() {
-  try {
-    const data = await $fetch<{ packages: ProposalServicePackage[] }>('/api/crm/service-packages', {
-      headers: authHeaders(),
-      query: { active: '1' },
-    })
-    servicePackages.value = data.packages || []
-  } catch {
-    servicePackages.value = []
   }
 }
 
@@ -912,7 +935,6 @@ async function runProposalAssist() {
   assistError.value = ''
   assistMessage.value = ''
   try {
-    if (!servicePackages.value.length) await loadServicePackages()
     if (!previewBranding.value.colors?.primary) await loadPreviewBranding()
     const data = await $fetch<{
       suggestion: AssistSuggestion
@@ -946,7 +968,13 @@ async function runProposalAssist() {
     if (!publicUrl.value) await preparePreviewLink()
     const dest = data.public_url || publicUrl.value
     if (dest && import.meta.client) {
-      window.location.assign(dest)
+      try {
+        await navigator.clipboard.writeText(dest)
+      } catch {
+        /* clipboard optional */
+      }
+      const sep = dest.includes('?') ? '&' : '?'
+      window.location.assign(`${dest}${sep}shared=1`)
       return
     }
     assistMessage.value = 'Opening your proposal…'
@@ -958,31 +986,18 @@ async function runProposalAssist() {
   }
 }
 
-function itemRowFromAssistLine(line: AssistLineItem, bySku: Map<string, ProposalServicePackage>): ItemRow {
-  const pkg = line.sku ? bySku.get(line.sku) : undefined
-  const catalogDefault = pkg ? Number(pkg.default_unit_price) || 0 : null
-  const billing = (line.billing_interval ||
-    (pkg?.billing_interval as ItemRow['billing_interval']) ||
-    'one_time') as ItemRow['billing_interval']
+function itemRowFromAssistLine(line: AssistLineItem): ItemRow {
   return {
     name: line.name,
-    description: line.description || pkg?.description_html || '',
+    description: line.description || '',
     qty: 1,
     unit_price: Number(line.unit_price) || 0,
-    billing_interval: billing,
-    source: line.sku && pkg ? 'package' : 'manual',
+    billing_interval: (line.billing_interval || 'one_time') as ItemRow['billing_interval'],
+    source: 'manual',
     product: null,
     external_product_id: null,
-    sku: line.sku && pkg ? line.sku : null,
-    metadata_json:
-      line.sku && pkg
-        ? {
-            service_package_id: pkg.id,
-            package_sku: pkg.sku,
-            catalog_default_unit_price: catalogDefault,
-            claude_drafted: true,
-          }
-        : { claude_drafted: true },
+    sku: null,
+    metadata_json: { claude_drafted: true },
   }
 }
 
@@ -991,24 +1006,8 @@ async function applyAssistSuggestion(s: AssistSuggestion) {
   if (s.title) form.title = s.title
   if (s.intro_html) form.intro_html = s.intro_html
   if (s.terms_html) form.terms_html = s.terms_html
-  const bySku = new Map(servicePackages.value.map((p) => [p.sku, p]))
-  let lines = s.line_items || []
-  if (!lines.length && s.recommended_package_skus?.length) {
-    lines = s.recommended_package_skus
-      .map((sku) => {
-        const pkg = bySku.get(sku)
-        if (!pkg) return null
-        return {
-          sku,
-          name: pkg.name,
-          description: pkg.description_html || '',
-          unit_price: Number(pkg.default_unit_price) || 0,
-          billing_interval: (pkg.billing_interval || 'one_time') as AssistLineItem['billing_interval'],
-        }
-      })
-      .filter((x): x is AssistLineItem => x != null)
-  }
-  itemRows.value = lines.map((line) => itemRowFromAssistLine(line, bySku))
+  const lines = s.line_items || []
+  itemRows.value = lines.map((line) => itemRowFromAssistLine(line))
   if (s.deck) {
     presentationDeck.value = normalizeProposalDeck(s.deck) || null
   }
@@ -1018,7 +1017,7 @@ async function applyAssistSuggestion(s: AssistSuggestion) {
 }
 
 async function savePresentation(deck: Record<string, unknown>) {
-  if (!proposal.value || proposal.value.status !== 'draft') return
+  if (!proposal.value || !canEditContent.value) return
   try {
     await $fetch(`/api/crm/proposals/${id.value}`, {
       method: 'PATCH',
@@ -1051,7 +1050,7 @@ async function deleteProposal() {
 }
 
 async function saveMeta() {
-  if (!proposal.value || proposal.value.status !== 'draft') return
+  if (!proposal.value || !canEditContent.value) return
   saving.value = true
   metaError.value = ''
   try {
@@ -1076,7 +1075,7 @@ async function saveMeta() {
 }
 
 async function saveItems() {
-  if (!proposal.value || proposal.value.status !== 'draft') return
+  if (!proposal.value || !canEditContent.value) return
   savingItems.value = true
   itemsError.value = ''
   try {
@@ -1160,13 +1159,25 @@ async function sendProposal() {
   sending.value = true
   metaError.value = ''
   try {
-    const data = await $fetch<{ proposal: Proposal; public_token: string; public_url: string }>(
-      `/api/crm/proposals/${id.value}/send`,
-      { method: 'POST', headers: authHeaders() },
-    )
+    const data = await $fetch<{
+      proposal: Proposal
+      public_token: string
+      public_url: string
+      delivery?: { emailSent?: boolean; emailSkippedReason?: string; contactLogged?: boolean }
+    }>(`/api/crm/proposals/${id.value}/send`, {
+      method: 'POST',
+      headers: authHeaders(),
+      body: { send_email: true },
+    })
     proposal.value = { ...proposal.value, ...data.proposal, public_token: data.public_token }
     publicUrl.value = data.public_url || `${appOrigin()}/p/${data.public_token}`
-    assistMessage.value = 'Published — client can use the link to view, download PDF, and accept.'
+    if (data.delivery?.emailSent) {
+      assistMessage.value = 'Published and emailed to the contact — link is on their CRM timeline.'
+    } else if (data.delivery?.emailSkippedReason === 'no client email on file') {
+      assistMessage.value = 'Published — add an email on the contact to send automatically; link is on their timeline.'
+    } else {
+      assistMessage.value = 'Published — client link is on the contact timeline.'
+    }
     if (import.meta.client && publicUrl.value) {
       try {
         await navigator.clipboard.writeText(publicUrl.value)

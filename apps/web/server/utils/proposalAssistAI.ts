@@ -40,7 +40,8 @@ export type ProposalAssistInput = {
   /** Second line for website + retainer (ongoing monthly). */
   quoted_monthly_price?: number | null
   notes?: string | null
-  packages: ProposalServicePackage[]
+  /** @deprecated No longer sent to Claude; quotes are free-form from notes + prices. */
+  packages?: ProposalServicePackage[]
 }
 
 export type ProposalAssistLineItem = {
@@ -64,7 +65,7 @@ export type ProposalAssistResult = {
 
 export function buildProposalAssistSystemPrompt(): string {
   return `You are a senior account strategist at a digital marketing agency (SEO, paid media, tracking, websites).
-Help draft client-facing proposal copy and pick SKUs from the agency catalog only — never invent prices or packages not in the list.
+Draft client-facing proposal copy from the engagement type, quoted prices, and agency notes. Scope and line items are fully custom — there is no product catalog to pick from.
 Return valid JSON only, no markdown fences:
 {
   "title": "short proposal title",
@@ -72,8 +73,7 @@ Return valid JSON only, no markdown fences:
   "terms_html": "short plain-text terms: billing, scope, acceptance, month-to-month or project payment as appropriate",
   "line_items": [
     {
-      "sku": "optional-sku-from-catalog-or-null",
-      "name": "client-facing service name",
+      "name": "client-facing service or deliverable name",
       "description": "scope bullets or short paragraph for this proposal",
       "unit_price": 5000,
       "billing_interval": "one_time"
@@ -92,24 +92,14 @@ Return valid JSON only, no markdown fences:
 Rules:
 - deck is required (vma_deck). Structure is FIXED for every proposal: cover → THE OPPORTUNITY (exactly 4 pillars) → THE FIRST 90 DAYS (exactly 3 months, labels MONTH 01–03) → investment page. Only fill copy and numbers — do not rename sections or change counts.
 - Match tone of a premium agency PDF (like VMA): bold ALL-CAPS cover headline, concrete deliverables, preferred vs standard rate when notes mention a discount or included website.
-- line_items is required with at least one item. This is the full proposal pricing table.
-- When a line is based on a catalog package, set sku and tailor name, description, and unit_price for this client. The agency owner's quoted_price and quoted_monthly_price in the prompt are authoritative — line_items and deck.investment preferred_rate/standard_rate must match those numbers unless notes explicitly add a second distinct charge.
-- sku must be from the catalog or null for a fully custom line; never invent skus.
+- line_items is required with at least one item. This is the full proposal pricing table. Invent clear names and scope from agency notes (e.g. website build with calendar booking, SEO retainer, one-off audit).
+- The agency owner's quoted_price and quoted_monthly_price in the prompt are authoritative — line_items and deck.investment preferred_rate/standard_rate must match those numbers unless notes explicitly describe multiple distinct charges (then split across line_items).
 - billing_interval: one_time | month | year | custom — match engagement type (website → one_time, retainer → month).
 - For website_plus_retainer, use two line_items when appropriate (project + monthly).
 - intro_html should mention outcomes and what happens after acceptance, not internal tooling.`
 }
 
 export function buildProposalAssistUserPrompt(input: ProposalAssistInput): string {
-  const allowed = input.packages.filter((p) => categoriesForEngagement(input.engagement_type).includes(p.category || 'monthly_plan'))
-  const catalog = allowed.map((p) => ({
-    sku: p.sku,
-    name: p.name,
-    category: p.category,
-    price: p.default_unit_price,
-    billing: p.billing_interval,
-    summary: (p.description_html || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 400),
-  }))
   const notes = (input.notes || '').trim()
   const priceLines = [
     `Quoted price (use exactly in line_items and investment page): $${input.quoted_price.toLocaleString('en-US')}`,
@@ -125,10 +115,7 @@ export function buildProposalAssistUserPrompt(input: ProposalAssistInput): strin
     input.client_location ? `Location: ${input.client_location}` : '',
     `Working title: ${input.proposal_title || 'Untitled'}`,
     ...priceLines,
-    notes ? `Agency notes: ${notes}` : '',
-    '',
-    'Service catalog (use only these skus):',
-    JSON.stringify(catalog, null, 2),
+    notes ? `Agency notes (scope, features, exclusions, timeline): ${notes}` : 'Agency notes: (none — infer reasonable scope from engagement type and title)',
   ]
     .filter(Boolean)
     .join('\n')

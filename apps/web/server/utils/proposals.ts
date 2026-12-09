@@ -26,7 +26,8 @@ export const DEFAULT_ACCEPTANCE_OPTIONS: Required<ProposalAcceptanceOptions> = {
   set_pipeline_stage_won: true,
 }
 
-export const EDITABLE_PROPOSAL_STATUSES: ProposalStatus[] = ['draft']
+/** Draft and live (unaccepted) proposals — client link reflects saved content. */
+export const EDITABLE_PROPOSAL_STATUSES: ProposalStatus[] = ['draft', 'sent', 'viewed']
 
 /** CRM delete: keep accepted proposals for audit; others can be removed from the table. */
 export const DELETABLE_PROPOSAL_STATUSES: ProposalStatus[] = [
@@ -204,13 +205,15 @@ export async function logProposalActivity(
   clientId: string,
   kind: string,
   summary: string,
+  happenedAt?: string,
 ) {
+  const at = happenedAt || new Date().toISOString()
   try {
     await pb.collection('crm_contact_points').create({
       user: crmOwnerId,
       client: clientId,
       kind,
-      happened_at: new Date().toISOString(),
+      happened_at: at,
       summary,
     })
   } catch {
@@ -218,10 +221,11 @@ export async function logProposalActivity(
       user: crmOwnerId,
       client: clientId,
       kind: 'note',
-      happened_at: new Date().toISOString(),
+      happened_at: at,
       summary,
     })
   }
+  await pb.collection('crm_clients').update(clientId, { last_activity_at: at }).catch(() => null)
 }
 
 export function isProposalBrandingIncomplete(branding: unknown): boolean {

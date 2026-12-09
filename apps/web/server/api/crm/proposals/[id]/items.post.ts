@@ -23,7 +23,7 @@ export default defineEventHandler(async (event) => {
     const existing = await assertProposalOwned(pb, id, crmOwnerId)
     const status = String((existing as { status?: string }).status || '')
     if (!EDITABLE_PROPOSAL_STATUSES.includes(status as 'draft')) {
-      throw createError({ statusCode: 400, message: 'Only draft proposals can change items' })
+      throw createError({ statusCode: 400, message: 'This proposal cannot change line items' })
     }
 
     const raw = await readBody(event).catch(() => ({}))

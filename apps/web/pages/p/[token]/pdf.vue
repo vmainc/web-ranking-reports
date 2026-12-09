@@ -1,5 +1,5 @@
 <template>
-  <div class="bg-white">
+  <div class="bg-white text-slate-900">
     <div v-if="pending" class="py-20 text-center text-slate-500">Preparing PDF…</div>
     <div v-else-if="errorMessage" class="p-8 text-center text-red-600">{{ errorMessage }}</div>
     <ProposalPublicView v-else-if="proposal" :proposal="proposal" :show-accept="false" />
@@ -11,6 +11,8 @@ definePageMeta({ layout: false, ssr: true })
 
 const route = useRoute()
 const token = computed(() => String(route.params.token || ''))
+
+useProposalStaticHead()
 
 const { data, error, pending } = usePublicProposal(token)
 

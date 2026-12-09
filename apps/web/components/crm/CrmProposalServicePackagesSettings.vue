@@ -1,12 +1,24 @@
 <template>
   <section class="space-y-6">
-    <section class="rounded-xl border border-surface-200 bg-white p-6 shadow-sm">
+    <section
+      v-if="compact && !showPackages"
+      class="rounded-xl border border-surface-200 bg-white p-6 shadow-sm"
+    >
+      <h2 class="text-lg font-semibold text-surface-900">{{ title }}</h2>
+      <p class="mt-2 text-sm text-surface-500">
+        Default intro, terms, and currency when you create a proposal. Pricing and scope come from your quote and special notes per deal.
+      </p>
+      <NuxtLink to="/crm/proposals/settings" class="mt-3 inline-block text-sm font-medium text-primary-600 hover:underline">
+        Edit proposal template →
+      </NuxtLink>
+    </section>
+
+    <section v-else-if="showPackages" class="rounded-xl border border-surface-200 bg-white p-6 shadow-sm">
       <div class="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 class="text-lg font-semibold text-surface-900">{{ title }}</h2>
           <p class="mt-2 text-sm text-surface-500">
-            Your agency service catalog lives here—scope copy and default prices only.
-            Every proposal line can use any price and edited copy; nothing is tied to WooCommerce or a store catalog.
+            Legacy service catalog (optional). Proposal generation no longer requires packages — use quoted price and notes instead.
           </p>
         </div>
         <div v-if="compact" class="flex gap-2">
@@ -61,9 +73,9 @@
       <p v-if="templateError" class="text-sm text-red-600">{{ templateError }}</p>
     </section>
 
-    <section v-if="!compact" class="rounded-xl border border-surface-200 bg-white p-6 shadow-sm">
+    <section v-if="showPackages && !compact" class="rounded-xl border border-surface-200 bg-white p-6 shadow-sm">
       <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
-        <h3 class="text-sm font-semibold uppercase tracking-wide text-surface-500">Packages</h3>
+        <h3 class="text-sm font-semibold uppercase tracking-wide text-surface-500">Packages (legacy)</h3>
         <button type="button" class="text-sm font-medium text-primary-600 hover:underline" @click="showAdd = !showAdd">
           {{ showAdd ? 'Close' : 'Add package' }}
         </button>
@@ -150,8 +162,10 @@ const props = withDefaults(
   defineProps<{
     title?: string
     compact?: boolean
+    /** @deprecated Catalog is not used for AI generation. */
+    showPackages?: boolean
   }>(),
-  { title: 'Service packages', compact: false },
+  { title: 'Proposal template', compact: false, showPackages: false },
 )
 
 const pending = ref(true)
@@ -208,11 +222,13 @@ async function load() {
   pending.value = true
   loadError.value = ''
   try {
-    const data = await $fetch<{ packages: ProposalServicePackage[] }>('/api/crm/service-packages', {
-      headers: authHeaders(),
-    })
-    packages.value = data.packages || []
-    packageCount.value = packages.value.length
+    if (props.showPackages) {
+      const data = await $fetch<{ packages: ProposalServicePackage[] }>('/api/crm/service-packages', {
+        headers: authHeaders(),
+      })
+      packages.value = data.packages || []
+      packageCount.value = packages.value.length
+    }
     if (!props.compact) {
       const t = await $fetch<{ template: ProposalTemplateSettings }>('/api/crm/proposal-template', {
         headers: authHeaders(),
@@ -223,7 +239,7 @@ async function load() {
     }
   } catch (e: unknown) {
     const err = e as { data?: { message?: string }; message?: string }
-    loadError.value = err?.data?.message ?? err?.message ?? 'Failed to load packages'
+    loadError.value = err?.data?.message ?? err?.message ?? 'Failed to load settings'
     packageCount.value = 0
   } finally {
     pending.value = false

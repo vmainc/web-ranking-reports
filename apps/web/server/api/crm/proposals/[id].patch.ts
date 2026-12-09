@@ -2,6 +2,7 @@ import { getAdminPb, adminAuth, getUserIdFromRequest } from '~/server/utils/pbSe
 import { extractPocketBaseRelationId, requireCrmOwnerId } from '~/server/utils/workspace'
 import { proposalPatchSchema } from '~/lib/proposalSchemas'
 import { assertProposalOwned, EDITABLE_PROPOSAL_STATUSES } from '~/server/utils/proposals'
+import type { ProposalStatus } from '~/types'
 
 export default defineEventHandler(async (event) => {
   if (getMethod(event) !== 'PATCH') throw createError({ statusCode: 405, message: 'Method Not Allowed' })
@@ -15,8 +16,8 @@ export default defineEventHandler(async (event) => {
 
   const existing = await assertProposalOwned(pb, id, crmOwnerId)
   const status = String((existing as { status?: string }).status || '')
-  const isDraft = EDITABLE_PROPOSAL_STATUSES.includes(status as 'draft')
-  const canEditOptions = ['draft', 'sent', 'viewed'].includes(status)
+  const canEditContent = EDITABLE_PROPOSAL_STATUSES.includes(status as ProposalStatus)
+  const canEditOptions = canEditContent
 
   const raw = await readBody(event).catch(() => ({}))
   const parsed = proposalPatchSchema.safeParse(raw)
@@ -28,17 +29,11 @@ export default defineEventHandler(async (event) => {
 
   const contentKeys = ['title', 'intro_html', 'terms_html', 'currency', 'valid_until', 'site', 'presentation_json'] as const
   const wantsContentEdit = contentKeys.some((k) => body[k] !== undefined)
-  if (wantsContentEdit && !isDraft) {
-    throw createError({ statusCode: 400, message: 'Only draft proposals can edit content' })
-  }
-  if (!isDraft && !canEditOptions) {
-    throw createError({ statusCode: 400, message: 'Proposal cannot be edited' })
-  }
-  if (!isDraft && body.acceptance_options_json === undefined) {
-    throw createError({ statusCode: 400, message: 'Only acceptance options can be updated after send' })
+  if (wantsContentEdit && !canEditContent) {
+    throw createError({ statusCode: 400, message: 'This proposal cannot be edited' })
   }
 
-  if (isDraft) {
+  if (canEditContent) {
     if (body.title !== undefined) updates.title = body.title
     if (body.intro_html !== undefined) updates.intro_html = body.intro_html
     if (body.terms_html !== undefined) updates.terms_html = body.terms_html

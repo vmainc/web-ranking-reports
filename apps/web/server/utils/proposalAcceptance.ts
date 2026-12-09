@@ -7,6 +7,7 @@ import {
   logProposalActivity,
   ONBOARDING_TASK_TEMPLATES,
 } from '~/server/utils/proposals'
+import { sendProposalAcceptedNotificationEmails } from '~/server/utils/proposalAcceptedEmail'
 import type { Proposal, ProposalAcceptanceOptions } from '~/types'
 
 export type AcceptanceEffectsResult = {
@@ -273,6 +274,21 @@ export async function runProposalAcceptance(
     .catch(() => null)
 
   updated = (await pb.collection('proposals').getOne(proposal.id, { expand: 'client,sale,site' })) as Proposal
+
+  try {
+    const expandedClient = (updated as { expand?: { client?: { name?: string; company?: string } } }).expand?.client
+    const clientName = String(expandedClient?.company || expandedClient?.name || '').trim()
+    await sendProposalAcceptedNotificationEmails(pb, {
+      ownerId,
+      proposal: updated,
+      clientName,
+      acceptedByName: opts.acceptedByName,
+      acceptedByEmail: opts.acceptedByEmail,
+      publicToken: (updated as { public_token?: string }).public_token,
+    })
+  } catch (e) {
+    effects.errors.push(e instanceof Error ? e.message : 'Accept notification email failed')
+  }
 
   return { ok: true, already: false, proposal: updated, effects }
 }

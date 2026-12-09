@@ -9,6 +9,11 @@ export function usePublicProposal(token: Ref<string>) {
       const data = await $fetch<{ proposal: PublicProposalDto }>(`/api/proposals/public/${t}`)
       return data.proposal
     },
-    { watch: [token] },
+    {
+      watch: [token],
+      getCachedData(key, nuxtApp) {
+        return nuxtApp.payload.data[key] ?? nuxtApp.static.data[key]
+      },
+    },
   )
 }

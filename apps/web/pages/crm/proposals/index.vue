@@ -10,7 +10,7 @@
           to="/crm/proposals/settings"
           class="rounded-lg border border-surface-300 px-4 py-2 text-sm font-medium text-surface-700 hover:bg-surface-50"
         >
-          Packages &amp; template
+          Default template
         </NuxtLink>
         <button
           type="button"
@@ -132,7 +132,7 @@
             v-model="form.notes"
             rows="3"
             class="mt-1 w-full rounded-lg border border-surface-300 px-3 py-2 text-sm"
-            placeholder="Scope, site URL, timeline, what to include or exclude — Claude uses this when building the deck."
+            placeholder="Anything for this quote: features (e.g. calendar + online booking), scope, URL, timeline, inclusions/exclusions — Claude builds the deck from this."
           />
         </div>
         <p class="text-xs text-surface-500">

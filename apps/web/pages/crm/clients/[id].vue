@@ -103,6 +103,29 @@
             <p class="text-xs font-medium uppercase text-surface-500">Last activity</p>
             <p class="text-sm text-surface-700">{{ client.last_activity_at ? formatDate(client.last_activity_at) : '—' }}</p>
           </div>
+          <div v-if="latestSentProposal" class="sm:col-span-2">
+            <p class="text-xs font-medium uppercase text-surface-500">Latest proposal sent</p>
+            <p class="mt-1 text-sm font-medium text-surface-900">{{ latestSentProposal.title }}</p>
+            <p class="text-xs text-surface-500">
+              Sent {{ latestSentProposal.sent_at ? formatDate(latestSentProposal.sent_at) : '—' }}
+              · <span class="capitalize">{{ latestSentProposal.status }}</span>
+            </p>
+            <div v-if="publicProposalUrl(latestSentProposal)" class="mt-2 flex flex-wrap items-center gap-2">
+              <a
+                :href="publicProposalUrl(latestSentProposal)"
+                target="_blank"
+                rel="noopener"
+                class="break-all text-sm font-medium text-primary-600 hover:underline"
+              >{{ publicProposalUrl(latestSentProposal) }}</a>
+              <button
+                type="button"
+                class="rounded-md border border-surface-300 px-2 py-1 text-xs font-medium hover:bg-surface-50"
+                @click="copyProposalUrl(latestSentProposal)"
+              >
+                {{ proposalLinkCopied === latestSentProposal.id ? 'Copied' : 'Copy link' }}
+              </button>
+            </div>
+          </div>
           <div v-if="tags.length" class="sm:col-span-2">
             <p class="text-xs font-medium uppercase text-surface-500">Tags</p>
             <div class="mt-1 flex flex-wrap gap-1">
@@ -190,7 +213,18 @@
                 <button type="button" class="text-sm text-primary-600 hover:underline" @click="openEditActivity(a)">Edit</button>
               </div>
             </div>
-            <p v-if="a.summary" class="mt-2 text-sm text-surface-700">{{ a.summary }}</p>
+            <div v-if="a.summary" class="mt-2 space-y-1 text-sm text-surface-700">
+              <template v-for="(line, idx) in contactSummaryLines(a.summary)" :key="idx">
+                <a
+                  v-if="isHttpUrl(line)"
+                  :href="line"
+                  target="_blank"
+                  rel="noopener"
+                  class="block break-all font-medium text-primary-600 hover:underline"
+                >{{ line }}</a>
+                <span v-else class="block">{{ line }}</span>
+              </template>
+            </div>
           </li>
         </ul>
       </section>
@@ -260,7 +294,26 @@
           <li v-for="p in proposals" :key="p.id" class="flex items-center justify-between gap-3 rounded-lg border border-surface-200 bg-white p-4">
             <div class="min-w-0 flex-1">
               <NuxtLink :to="`/crm/proposals/${p.id}`" class="font-medium text-primary-600 hover:underline">{{ p.title }}</NuxtLink>
-              <p class="text-sm text-surface-500">v{{ p.version }} · {{ formatCurrency(p.total ?? 0) }} · {{ p.status }}</p>
+              <p class="text-sm text-surface-500">
+                v{{ p.version }} · {{ formatCurrency(p.total ?? 0) }} ·
+                <span class="capitalize">{{ p.status }}</span>
+                <span v-if="p.sent_at"> · Sent {{ formatDate(p.sent_at) }}</span>
+              </p>
+              <div v-if="publicProposalUrl(p)" class="mt-2 flex flex-wrap items-center gap-2">
+                <a
+                  :href="publicProposalUrl(p)"
+                  target="_blank"
+                  rel="noopener"
+                  class="break-all text-xs font-medium text-primary-600 hover:underline"
+                >Client link</a>
+                <button
+                  type="button"
+                  class="rounded border border-surface-300 px-2 py-0.5 text-xs font-medium hover:bg-surface-50"
+                  @click="copyProposalUrl(p)"
+                >
+                  {{ proposalLinkCopied === p.id ? 'Copied' : 'Copy link' }}
+                </button>
+              </div>
             </div>
             <button
               v-if="canDeleteProposal(p.status)"
@@ -723,7 +776,7 @@
 </template>
 
 <script setup lang="ts">
-import type { CrmClient, CrmContactPoint, CrmSale, CrmOutsourcing, CrmIntake, TodoTask } from '~/types'
+import type { CrmClient, CrmContactPoint, CrmSale, CrmOutsourcing, CrmIntake, TodoTask, Proposal } from '~/types'
 import { crmClientStatusClass, crmClientStatusLabel } from '~/utils/crmStatusBadge'
 import { crmContactKindLabel } from '~/utils/crmContactKindLabel'
 import { crmWebsiteHref, crmWebsiteLabel } from '~/utils/crmWebsite'
@@ -741,6 +794,13 @@ const tab = ref<'timeline' | 'tasks' | 'deals' | 'proposals' | 'outsourcing' | '
 const { contactPoints, pending: contactPending, load: loadContact } = useCrmContactPoints(clientId)
 const { sales, pending: salesPending, load: loadSales } = useCrmSales(clientId)
 const { proposals, pending: proposalsPending, load: loadProposals } = useCrmProposals(clientId)
+const runtimeConfig = useRuntimeConfig()
+const proposalLinkCopied = ref('')
+const latestSentProposal = computed(() => {
+  const sent = proposals.value.filter((p) => p.sent_at && p.status !== 'draft')
+  sent.sort((a, b) => new Date(b.sent_at!).getTime() - new Date(a.sent_at!).getTime())
+  return sent[0] || null
+})
 const tasks = ref<TodoTask[]>([])
 const tasksPending = ref(false)
 const prospectPending = ref(false)
@@ -913,6 +973,39 @@ function clearEditQueryParam() {
 function closeEditModal() {
   showEditModal.value = false
   clearEditQueryParam()
+}
+
+function publicProposalUrl(p: Proposal) {
+  const token = p.public_token?.trim()
+  if (!token || p.status === 'draft') return ''
+  const base = String(runtimeConfig.public.appUrl || '').replace(/\/+$/, '')
+  const origin = base || (import.meta.client ? window.location.origin : '')
+  return origin ? `${origin}/p/${token}` : ''
+}
+
+function contactSummaryLines(summary: string | null | undefined) {
+  return (summary || '')
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean)
+}
+
+function isHttpUrl(line: string) {
+  return /^https?:\/\//i.test(line)
+}
+
+async function copyProposalUrl(p: Proposal) {
+  const url = publicProposalUrl(p)
+  if (!url || !import.meta.client) return
+  try {
+    await navigator.clipboard.writeText(url)
+    proposalLinkCopied.value = p.id
+    window.setTimeout(() => {
+      proposalLinkCopied.value = ''
+    }, 2000)
+  } catch {
+    /* ignore */
+  }
 }
 
 function formatDate(iso: string) {
