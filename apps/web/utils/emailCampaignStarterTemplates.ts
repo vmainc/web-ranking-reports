@@ -80,6 +80,22 @@ export const EMAIL_CAMPAIGN_STARTER_TEMPLATES: EmailCampaignStarterTemplate[] = 
 <p>&mdash; The team</p>`,
   },
   {
+    id: 'google-facebook-review',
+    name: 'Google & Facebook review',
+    description: 'After a project wrap — ask for a Google review or Facebook recommendation. Trim recipients in CRM first.',
+    campaignName: 'Review request',
+    subject: 'Would you share a quick review?',
+    recipientMode: 'all',
+    bodyHtml: `<p>Hi {{first_name}},</p>
+<p>It was a pleasure working with you on your recent project! Thank you for trusting Virtual Market Advantage with your business.</p>
+<p>As a small business ourselves, reviews and recommendations make a huge difference in helping us grow and connect with other businesses like yours.</p>
+<p>If you have a minute, we would love for you to share your experience working with us on either Google or Facebook.</p>
+<p>⭐ <a href="https://virtualmarketadvantage.com/review/google/">Leave us a Google review</a></p>
+<p>👍 <a href="https://virtualmarketadvantage.com/review/facebook/">Recommend us on Facebook</a></p>
+<p>Even a sentence or two would mean a lot to our team!</p>
+<p>Thank you again for your business and support. We look forward to continuing to help your organization in the future!</p>`,
+  },
+  {
     id: 'win-back',
     name: 'Respectful win-back',
     description: 'For lapsed contacts tagged as previous clients.',
@@ -102,6 +118,7 @@ export function getEmailCampaignStarterTemplate(id: string): EmailCampaignStarte
 /** CRM quick links — template id + label. */
 export const CRM_EMAIL_SHORTCUTS: { templateId: string; label: string }[] = [
   { templateId: 'previous-client-checkin', label: 'Email previous clients' },
+  { templateId: 'google-facebook-review', label: 'Ask for a review' },
   { templateId: 'audit-lead-followup', label: 'Audit follow-up' },
   { templateId: 'quarterly-seo-touch', label: 'Quarterly check-in' },
 ]

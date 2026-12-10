@@ -36,11 +36,15 @@
 
 .app-light-surface .text-surface-500,
 .app-light-surface .text-surface-600 {
-  color: #64748b !important;
+  color: #475569 !important;
 }
 
 .app-light-surface .text-surface-700 {
   color: #334155 !important;
+}
+
+.app-light-surface .text-surface-800 {
+  color: #1e293b !important;
 }
 
 .app-light-surface .text-surface-900 {
@@ -53,4 +57,30 @@
 
 .app-light-surface .hover\:bg-surface-50:hover {
   background-color: #f8fafc !important;
+}
+
+.app-light-surface .bg-surface-50,
+.app-light-surface .bg-surface-50\/50,
+.app-light-surface .bg-surface-50\/80 {
+  background-color: #f8fafc !important;
+}
+
+.app-light-surface .bg-primary-50,
+.app-light-surface .bg-primary-50\/80 {
+  background-color: #eff6ff !important;
+}
+
+.app-light-surface .border-surface-200 {
+  border-color: #e2e8f0 !important;
+}
+
+/* Beat dashboard-vibrant translucency on nested panels */
+.dashboard-vibrant .app-light-surface,
+.dashboard-vibrant .app-light-surface.bg-white {
+  background-color: #ffffff !important;
+  color: #1e293b;
+}
+
+.dashboard-vibrant .app-light-surface .bg-white {
+  background-color: #ffffff !important;
 }

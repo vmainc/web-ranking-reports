@@ -1,5 +1,5 @@
 <template>
-  <div class="rounded-xl border border-surface-200 bg-white p-4 shadow-sm">
+  <div class="app-light-surface rounded-xl border border-surface-200 bg-white p-4 shadow-sm">
     <div class="flex flex-wrap items-start justify-between gap-2">
       <div>
         <h2 class="text-sm font-semibold text-surface-900">Start from template</h2>
@@ -24,14 +24,14 @@
         class="rounded-lg border px-3 py-3 text-left transition"
         :class="
           selectedId === t.id
-            ? 'border-primary-400 bg-primary-50/80 ring-1 ring-primary-200'
-            : 'border-surface-200 bg-surface-50/50 hover:border-surface-300 hover:bg-surface-50'
+            ? 'border-primary-500 bg-primary-50 ring-1 ring-primary-200'
+            : 'border-surface-200 bg-surface-50 hover:border-surface-300 hover:bg-white'
         "
         @click="select(t)"
       >
         <span class="block text-sm font-semibold text-surface-900">{{ t.name }}</span>
-        <span class="mt-1 block text-xs text-surface-600">{{ t.description }}</span>
-        <span class="mt-2 block text-[11px] font-medium text-surface-500">
+        <span class="mt-1 block text-xs leading-relaxed text-surface-700">{{ t.description }}</span>
+        <span class="mt-2 block text-[11px] font-medium text-surface-600">
           Audience:
           <template v-if="t.recipientMode === 'tag'">Tag &ldquo;{{ t.tag }}&rdquo;</template>
           <template v-else-if="t.recipientMode === 'site'">By site</template>
