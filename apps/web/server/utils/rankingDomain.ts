@@ -196,17 +196,72 @@ export function organicSerpItemHostHints(item: OrganicSerpItem): string[] {
   return out
 }
 
+function expandHostHintsForMatch(hint: string): string[] {
+  const out: string[] = []
+  const seen = new Set<string>()
+  const add = (value: string) => {
+    const s = value.trim()
+    if (!s || seen.has(s)) return
+    seen.add(s)
+    out.push(s)
+  }
+  add(hint)
+  const landed = landingUrlFromSerpHint(hint)
+  if (landed) add(landed)
+  const host = landed ? hostnameFromUrl(landed) : hostnameFromUrl(hint)
+  if (host) add(host)
+  return out
+}
+
 export function serpItemMatchesTrackedDomain(
   item: OrganicSerpItem,
   trackedDomain: string,
   options?: HostMatchOptions,
 ): { matched: boolean; matchHost: string } {
   for (const hint of organicSerpItemHostHints(item)) {
-    if (hostsMatch(hint, trackedDomain, options)) {
-      return { matched: true, matchHost: normalizeRankingHostname(hint) }
+    for (const candidate of expandHostHintsForMatch(hint)) {
+      if (hostsMatch(candidate, trackedDomain, options)) {
+        const resolved = landingUrlFromSerpHint(hint) || candidate
+        return { matched: true, matchHost: normalizeRankingHostname(resolved) }
+      }
     }
   }
   return { matched: false, matchHost: '' }
+}
+
+type LocalPackSerpItem = {
+  type?: string
+  rank_group?: number
+  rank_absolute?: number
+  title?: string
+  phone?: string
+}
+
+/**
+ * When Google hides destination URLs behind google.com/goto, organic rows may lack the site host
+ * while the local pack still lists the business. Match pack rows whose title contains the site name.
+ */
+export function selectLocalPackSiteBrandMatch(
+  items: LocalPackSerpItem[],
+  siteDisplayName: string,
+): { position: number; rankAbsolute: number; title: string; phone?: string } | null {
+  const name = String(siteDisplayName || '').trim().toLowerCase()
+  if (name.length < 3) return null
+
+  let best: { position: number; rankAbsolute: number; title: string; phone?: string } | null = null
+  for (const item of items) {
+    if (item.type !== 'local_pack') continue
+    const position = typeof item.rank_group === 'number' && item.rank_group > 0 ? item.rank_group : 0
+    if (position <= 0) continue
+    const title = typeof item.title === 'string' ? item.title : ''
+    if (!title.toLowerCase().includes(name)) continue
+    const rankAbsolute =
+      typeof item.rank_absolute === 'number' && item.rank_absolute > 0 ? item.rank_absolute : position
+    if (!best || position < best.position) {
+      best = { position, rankAbsolute, title, phone: typeof item.phone === 'string' ? item.phone : undefined }
+    }
+  }
+  return best
 }
 
 /**
