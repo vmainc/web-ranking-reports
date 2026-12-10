@@ -64,4 +64,26 @@ describe('gmail mime helpers', () => {
     const err = _gmailMimeTestUtils.mapGmailApiError(429, 'rateLimitExceeded')
     expect(err.category).toBe('rate_limited')
   })
+
+  it('base64-encodes HTML parts so anchor hrefs survive Gmail MIME', () => {
+    const html =
+      '<p>Hi</p><p><a href="https://virtualmarketadvantage.com/review/google/">Leave us a Google review</a></p>'
+    const mime = _gmailMimeTestUtils.buildMimeMessage({
+      fromEmail: 'sender@example.com',
+      to: ['to@example.com'],
+      cc: [],
+      bcc: [],
+      subject: 'Test',
+      html,
+      text: 'plain',
+    })
+    expect(mime).toContain('Content-Transfer-Encoding: base64')
+    expect(mime).not.toContain('Content-Transfer-Encoding: quoted-printable')
+    const b64Chunk = mime.match(
+      /Content-Type: text\/html; charset="UTF-8"\r\nContent-Transfer-Encoding: base64\r\n\r\n([\s\S]*?)\r\n--/,
+    )?.[1]
+    expect(b64Chunk).toBeTruthy()
+    const decodedHtml = Buffer.from(b64Chunk!.replace(/\r\n/g, ''), 'base64').toString('utf8')
+    expect(decodedHtml).toContain('href="https://virtualmarketadvantage.com/review/google/"')
+  })
 })

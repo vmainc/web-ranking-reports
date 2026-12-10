@@ -34,8 +34,30 @@ export async function finalizeCampaignHtmlForSend(
   return appendCampaignFooterHtml(bodyHtml, footer)
 }
 
-function htmlToPlainText(html: string): string {
-  return html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
+/** Plain-text alternative for multipart email; keeps <a href> URLs clickable in text-only clients. */
+export function htmlToPlainText(html: string): string {
+  let s = html
+  s = s.replace(
+    /<a\b[^>]*\bhref\s*=\s*(['"])(.*?)\1[^>]*>([\s\S]*?)<\/a>/gi,
+    (_match, _quote: string, href: string, inner: string) => {
+      const label = inner
+        .replace(/<[^>]+>/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim()
+      const url = (href || '').trim()
+      if (!url) return label
+      if (!label || label.toLowerCase() === url.toLowerCase()) return url
+      return `${label}\n${url}`
+    },
+  )
+  s = s.replace(/<br\s*\/?>/gi, '\n')
+  s = s.replace(/<\/p>/gi, '\n\n')
+  s = s.replace(/<[^>]+>/g, ' ')
+  return s
+    .replace(/[ \t]+\n/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .replace(/[ \t]{2,}/g, ' ')
+    .trim()
 }
 
 /**

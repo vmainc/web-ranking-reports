@@ -33,6 +33,30 @@ function encodeSubject(subject: string): string {
   return `=?UTF-8?B?${Buffer.from(subject, 'utf8').toString('base64')}?=`
 }
 
+/** Base64 MIME body (76-char wrapped) — avoids broken quoted-printable decoding in some clients. */
+function mimeBase64Utf8(content: string): string {
+  return Buffer.from(content, 'utf8')
+    .toString('base64')
+    .replace(/(.{76})/g, '$1\r\n')
+    .replace(/\r\n$/, '')
+}
+
+function alternativeMimeParts(boundary: string, text: string, html: string): string {
+  return [
+    `--${boundary}`,
+    'Content-Type: text/plain; charset="UTF-8"',
+    'Content-Transfer-Encoding: base64',
+    '',
+    mimeBase64Utf8(text),
+    `--${boundary}`,
+    'Content-Type: text/html; charset="UTF-8"',
+    'Content-Transfer-Encoding: base64',
+    '',
+    mimeBase64Utf8(html),
+    `--${boundary}--`,
+  ].join('\r\n')
+}
+
 function buildMimeMessage(opts: {
   fromEmail: string
   fromName?: string
@@ -63,19 +87,7 @@ function buildMimeMessage(opts: {
   const hasAttachments = Boolean(opts.attachments?.length)
   if (!hasAttachments) {
     headers.push(`Content-Type: multipart/alternative; boundary="${boundary}"`)
-    const body = [
-      `--${boundary}`,
-      'Content-Type: text/plain; charset="UTF-8"',
-      'Content-Transfer-Encoding: quoted-printable',
-      '',
-      opts.text,
-      `--${boundary}`,
-      'Content-Type: text/html; charset="UTF-8"',
-      'Content-Transfer-Encoding: quoted-printable',
-      '',
-      opts.html,
-      `--${boundary}--`,
-    ].join('\r\n')
+    const body = alternativeMimeParts(boundary, opts.text, opts.html)
     return `${headers.join('\r\n')}\r\n\r\n${body}`
   }
 
@@ -85,15 +97,7 @@ function buildMimeMessage(opts: {
     `--${boundary}`,
     `Content-Type: multipart/alternative; boundary="${altBoundary}"`,
     '',
-    `--${altBoundary}`,
-    'Content-Type: text/plain; charset="UTF-8"',
-    '',
-    opts.text,
-    `--${altBoundary}`,
-    'Content-Type: text/html; charset="UTF-8"',
-    '',
-    opts.html,
-    `--${altBoundary}--`,
+    alternativeMimeParts(altBoundary, opts.text, opts.html),
   ]
 
   for (const att of opts.attachments || []) {
@@ -302,12 +306,7 @@ export class GoogleGmailProvider implements EmailProvider {
       })
     }
     const token = await this.getValidAccessToken()
-    const text =
-      input.text ??
-      input.html
-        .replace(/<[^>]+>/g, ' ')
-        .replace(/\s+/g, ' ')
-        .trim()
+    const text = input.text ?? input.html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
     const mime = buildMimeMessage({
       fromEmail: this.senderEmail,
       fromName: input.fromName?.trim() || this.fromName || undefined,
