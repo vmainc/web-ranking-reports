@@ -127,6 +127,9 @@ export default defineNuxtConfig({
     pbAdminEmail: process.env.PB_ADMIN_EMAIL || process.env.POCKETBASE_ADMIN_EMAIL || '',
     pbAdminPassword: process.env.PB_ADMIN_PASSWORD || process.env.POCKETBASE_ADMIN_PASSWORD || '',
     appUrl: process.env.APP_URL || 'http://localhost:3000',
+    /** Playwright PDF capture base (loopback). Links in PDF still use public appUrl. */
+    pdfRenderBaseUrl:
+      process.env.PDF_RENDER_BASE_URL || process.env.NUXT_PDF_RENDER_BASE_URL || process.env.APP_URL || 'http://127.0.0.1:3000',
     stateSigningSecret: process.env.NUXT_STATE_SIGNING_SECRET || process.env.STATE_SIGNING_SECRET || '',
     /** Optional; defaults to stateSigningSecret. Used to sign team-invite “set password” links (single email flow). */
     invitePasswordTokenSecret: process.env.INVITE_PASSWORD_TOKEN_SECRET || '',

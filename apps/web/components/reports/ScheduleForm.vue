@@ -45,6 +45,10 @@
         class="mt-1 w-full rounded-lg border border-surface-300 px-3 py-2 text-sm"
         placeholder="reports@youragency.com"
       />
+      <p class="mt-1 text-xs text-surface-500">
+        Optional reply-to hint. Actual sender is set under
+        <NuxtLink to="/agency?tab=email" class="font-medium text-primary-600 hover:underline">Agency → Email Sending</NuxtLink>.
+      </p>
     </div>
     <div>
       <label class="block text-sm font-medium text-surface-700">To email</label>

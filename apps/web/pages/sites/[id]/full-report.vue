@@ -34,7 +34,7 @@ onMounted(async () => {
   const pdfGuest = !!pdfToken && !pb.authStore.token
 
   if (!pdfGuest && !pb.authStore.token) {
-    await navigateTo({ path: '/login', query: { redirect: route.fullPath } }, { replace: true })
+    await navigateTo({ path: '/auth/login', query: { redirect: route.fullPath } }, { replace: true })
     return
   }
 

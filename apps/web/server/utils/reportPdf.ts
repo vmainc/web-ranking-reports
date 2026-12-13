@@ -52,17 +52,14 @@ export async function generateReportPdfBuffer(opts: GenerateReportPdfOpts): Prom
   }
   if (forceBranding) q.set('force_wrr_branding', '1')
   if (disableWhiteLabel) q.set('disable_white_label', '1')
+  const config = useRuntimeConfig()
+  const renderBase = String(config.pdfRenderBaseUrl || config.appUrl || appUrl).replace(/\/+$/, '')
   const reportUrl = fullReport
-    ? (() => {
-        q.set('reportId', reportIdTrimmed)
-        // Use the site-level full-report route so pdf_token guest flow can redirect safely.
-        // Direct /reports/:id/preview can render login for background cron jobs with no auth token.
-        return `${appUrl}/sites/${opts.siteId}/full-report?${q.toString()}`
-      })()
+    ? `${renderBase}/reports/${encodeURIComponent(reportIdTrimmed)}/preview?${q.toString()}`
     : (() => {
         q.set('range', range)
         q.set('compare', compare)
-        return `${appUrl}/sites/${opts.siteId}/report?${q.toString()}`
+        return `${renderBase}/sites/${opts.siteId}/report?${q.toString()}`
       })()
 
   let browser: import('playwright').Browser | null = null
@@ -86,12 +83,34 @@ export async function generateReportPdfBuffer(opts: GenerateReportPdfOpts): Prom
       )
     }
 
-    await page.goto(reportUrl, { waitUntil: 'load', timeout: 60000 })
+    await page.goto(reportUrl, { waitUntil: 'domcontentloaded', timeout: 90000 })
+
+    const onLogin = await page.evaluate(() => {
+      const path = window.location.pathname.replace(/\/$/, '') || '/'
+      return path === '/auth/login' || path === '/login'
+    })
+    if (onLogin) {
+      throw new Error(
+        'PDF render hit the sign-in page (pdf_token missing, expired, or invalid). Check STATE_SIGNING_SECRET and PDF_RENDER_BASE_URL.',
+      )
+    }
+
+    if (fullReport) {
+      await page.waitForSelector('.report-preview-page', { timeout: 90000 }).catch(() => {})
+    }
+
     await page
       .waitForFunction('window.__REPORT_READY__ === true', { timeout: fullReport ? 120000 : 90000 })
-      .catch(() => {
-        // continue anyway after timeout
-      })
+      .catch(() => {})
+
+    const stillLogin = await page.evaluate(() => {
+      const path = window.location.pathname.replace(/\/$/, '') || '/'
+      return path === '/auth/login' || path === '/login'
+    })
+    if (stillLogin) {
+      throw new Error('PDF render ended on sign-in instead of the report preview.')
+    }
+
     if (fullReport) {
       await page
         .waitForFunction(
@@ -103,6 +122,14 @@ export async function generateReportPdfBuffer(opts: GenerateReportPdfOpts): Prom
           { timeout: 60000 },
         )
         .catch(() => {})
+      const previewOk = await page.evaluate(() => {
+        const root = document.querySelector('.report-preview-page')
+        const text = root?.textContent ?? ''
+        return !!root && text.trim().length > 20 && !text.includes('Sign in')
+      })
+      if (!previewOk) {
+        throw new Error('Report preview did not finish loading before PDF capture.')
+      }
       await page.evaluate(
         () =>
           new Promise<void>((resolve) => {

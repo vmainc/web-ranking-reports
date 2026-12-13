@@ -43,6 +43,9 @@ services:
       - NUXT_PUBLIC_POCKETBASE_URL=${NUXT_PUBLIC_POCKETBASE_URL:-https://pb.webrankingreports.com}
       - APP_URL=${APP_URL:-https://webrankingreports.com}
       - NUXT_PUBLIC_APP_URL=${APP_URL:-https://webrankingreports.com}
+      # Playwright PDF capture: loopback avoids hairpin + keeps pdf_token on same Node process.
+      - PDF_RENDER_BASE_URL=${PDF_RENDER_BASE_URL:-http://127.0.0.1:3000}
+      - NUXT_PDF_RENDER_BASE_URL=${PDF_RENDER_BASE_URL:-http://127.0.0.1:3000}
       - PB_URL=${PB_URL:-http://pb:8090}
       # PB_*, ADMIN_EMAILS, STATE_SIGNING_SECRET: from env_file only (see header — avoid empty ${VAR} overriding the file).
       # Nuxt runtimeConfig in production only reads NUXT_* prefixed vars

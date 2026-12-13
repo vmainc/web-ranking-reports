@@ -46,6 +46,7 @@
                 <th class="px-6 py-3 text-left text-xs font-medium uppercase tracking-wide text-surface-500">Frequency</th>
                 <th class="px-6 py-3 text-left text-xs font-medium uppercase tracking-wide text-surface-500">Next run</th>
                 <th class="px-6 py-3 text-left text-xs font-medium uppercase tracking-wide text-surface-500">Last run</th>
+                <th class="px-6 py-3 text-left text-xs font-medium uppercase tracking-wide text-surface-500">Last delivery</th>
                 <th class="px-6 py-3 text-right text-xs font-medium uppercase tracking-wide text-surface-500">Actions</th>
               </tr>
             </thead>
@@ -56,6 +57,26 @@
                 <td class="px-6 py-4 text-sm capitalize text-surface-600">{{ row.frequency }}</td>
                 <td class="px-6 py-4 text-sm text-surface-600">{{ formatDateTime(row.next_run_at) }}</td>
                 <td class="px-6 py-4 text-sm text-surface-600">{{ row.last_run_at ? formatDateTime(row.last_run_at) : '—' }}</td>
+                <td class="max-w-xs px-6 py-4 text-sm">
+                  <span
+                    v-if="deliveryStatusLabel(row)"
+                    class="inline-flex rounded-full px-2 py-0.5 text-xs font-medium"
+                    :class="deliveryStatusClass(row)"
+                  >
+                    {{ deliveryStatusLabel(row) }}
+                  </span>
+                  <span v-else class="text-surface-400">—</span>
+                  <p
+                    v-if="row.last_delivery_error?.trim()"
+                    class="mt-1 text-xs text-red-600"
+                    :title="row.last_delivery_error"
+                  >
+                    {{ row.last_delivery_error }}
+                  </p>
+                  <p v-else-if="row.last_delivery_at" class="mt-0.5 text-xs text-surface-500">
+                    {{ formatDateTime(row.last_delivery_at) }}
+                  </p>
+                </td>
                 <td class="whitespace-nowrap px-6 py-4 text-right text-sm">
                   <span class="inline-flex flex-wrap items-center justify-end gap-x-2 gap-y-1">
                     <NuxtLink
@@ -112,6 +133,11 @@
         <div>
           <h3 class="text-base font-semibold text-surface-900">New automated report</h3>
           <p class="mt-1 text-sm text-surface-500">Choose a report, recipients, and how often to send.</p>
+          <p class="mt-2 text-xs text-surface-500">
+            Sends use
+            <NuxtLink to="/agency?tab=email" class="font-medium text-primary-600 hover:underline">Agency → Email Sending</NuxtLink>
+            (Google Gmail or platform mail). The From address on scheduled mail is the connected Gmail account when Google is selected.
+          </p>
         </div>
         <button
           type="button"
@@ -265,6 +291,22 @@ function formatDateTime(iso: string) {
   } catch {
     return iso
   }
+}
+
+function deliveryStatusLabel(row: AutomatedReportScheduleRecord): string {
+  const s = (row.last_delivery_status || '').trim().toLowerCase()
+  if (s === 'delivered') return 'Delivered'
+  if (s === 'failed') return 'Failed'
+  if (s === 'skipped') return 'Skipped'
+  return s ? s : ''
+}
+
+function deliveryStatusClass(row: AutomatedReportScheduleRecord): string {
+  const s = (row.last_delivery_status || '').trim().toLowerCase()
+  if (s === 'delivered') return 'bg-green-100 text-green-800'
+  if (s === 'failed') return 'bg-red-100 text-red-800'
+  if (s === 'skipped') return 'bg-amber-100 text-amber-900'
+  return 'bg-surface-100 text-surface-700'
 }
 
 function toLocalInputValue(iso: string): string {
