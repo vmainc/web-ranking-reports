@@ -10,6 +10,7 @@ import {
   resolveSiteRankContext,
 } from '~/server/utils/siteRankContext'
 import { formatRankLocationDisplayName } from '~/utils/rankTrackingDisplay'
+import { healStuckRankKeywordRefresh } from '~/server/utils/rankTrackingFetch'
 
 export interface RankKeywordRecord {
   id: string
@@ -72,6 +73,20 @@ export default defineEventHandler(async (event) => {
     ...row,
     last_result_json: coerceRankLastResult(row.last_result_json),
   }))
+
+  try {
+    await healStuckRankKeywordRefresh(pb, siteId, list)
+    list = await pb.collection('rank_keywords').getFullList<RankKeywordRecord>({
+      filter: `site = "${siteId}"`,
+      requestKey: `rank_tracking_list_${siteId}`,
+    })
+    list = list.map((row) => ({
+      ...row,
+      last_result_json: coerceRankLastResult(row.last_result_json),
+    }))
+  } catch (e) {
+    console.warn('[rank-tracking] stuck refresh heal failed', e)
+  }
 
   // Volume Live bills per request — only backfill when explicitly requested (POST …/volumes is preferred).
   const query = getQuery(event)

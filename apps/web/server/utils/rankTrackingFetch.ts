@@ -509,7 +509,7 @@ export async function runRankFetchForSite(
 export async function releaseStuckRankKeywordRefresh(
   pb: PocketBase,
   siteId: string,
-  opts: { message: string },
+  opts: { message: string; keywordIds?: string[] },
 ): Promise<number> {
   let keywords: RankKeywordRow[] = []
   try {
@@ -522,6 +522,7 @@ export async function releaseStuckRankKeywordRefresh(
   let n = 0
   const at = new Date().toISOString()
   for (const row of keywords) {
+    if (!rowMatchesKeywordIds(row, opts.keywordIds)) continue
     const prior = coerceLastResultJson(row.last_result_json) ?? {}
     if (!(prior.refreshQueued || prior.contextStale || prior.rankingStatus === 'pending')) continue
     try {
@@ -581,8 +582,54 @@ export async function markRankKeywordsContextStale(pb: PocketBase, siteId: strin
   return n
 }
 
+const STUCK_REFRESH_MS = 45 * 60 * 1000
+
+function rowMatchesKeywordIds(row: RankKeywordRow, keywordIds?: string[]): boolean {
+  if (!keywordIds?.length) return true
+  return keywordIds.includes(row.id)
+}
+
+/**
+ * Clear refresh flags after a failed/crashed background job so the UI does not poll forever.
+ * Optional `keywordIds` limits updates (e.g. keywords just added).
+ */
+export async function failRankKeywordRefresh(
+  pb: PocketBase,
+  siteId: string,
+  message: string,
+  options?: { keywordIds?: string[] },
+): Promise<number> {
+  return releaseStuckRankKeywordRefresh(pb, siteId, { message, keywordIds: options?.keywordIds })
+}
+
+/** Heal rows left refreshQueued after a container restart or killed background task. */
+export async function healStuckRankKeywordRefresh(
+  pb: PocketBase,
+  siteId: string,
+  rows: Array<RankKeywordRow & { updated?: string }>,
+): Promise<number> {
+  const now = Date.now()
+  const staleIds = rows
+    .filter((row) => {
+      if (!row.last_result_json?.refreshQueued) return false
+      const updatedMs = row.updated ? new Date(row.updated).getTime() : 0
+      if (!updatedMs || Number.isNaN(updatedMs)) return false
+      return now - updatedMs > STUCK_REFRESH_MS
+    })
+    .map((r) => r.id)
+  if (!staleIds.length) return 0
+  return releaseStuckRankKeywordRefresh(pb, siteId, {
+    message: 'Rank refresh timed out or was interrupted. Click Refresh rankings to try again.',
+    keywordIds: staleIds,
+  })
+}
+
 /** Flag keywords so list.get reports refreshPending while a manual/background SERP run is in flight. */
-export async function markRankKeywordsRefreshQueued(pb: PocketBase, siteId: string): Promise<number> {
+export async function markRankKeywordsRefreshQueued(
+  pb: PocketBase,
+  siteId: string,
+  keywordIds?: string[],
+): Promise<number> {
   let keywords: RankKeywordRow[] = []
   try {
     keywords = await pb.collection('rank_keywords').getFullList<RankKeywordRow>({
@@ -593,12 +640,15 @@ export async function markRankKeywordsRefreshQueued(pb: PocketBase, siteId: stri
   }
   let n = 0
   for (const row of keywords) {
+    if (!rowMatchesKeywordIds(row, keywordIds)) continue
     const prior = coerceLastResultJson(row.last_result_json) ?? {}
     try {
       await pb.collection('rank_keywords').update(row.id, {
         last_result_json: {
           ...prior,
           refreshQueued: true,
+          rankingStatus: prior.rankingStatus === 'ranked' ? prior.rankingStatus : 'pending',
+          contextStale: prior.rankingStatus === 'ranked' ? prior.contextStale : true,
         },
       })
       n += 1

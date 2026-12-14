@@ -1,6 +1,10 @@
 import { getRouterParam } from 'h3'
 import { getAdminPb, adminAuth, getUserIdFromRequest, assertSiteOwnership } from '~/server/utils/pbServer'
-import { markRankKeywordsRefreshQueued, runRankFetchForSite } from '~/server/utils/rankTrackingFetch'
+import {
+  failRankKeywordRefresh,
+  markRankKeywordsRefreshQueued,
+  runRankFetchForSite,
+} from '~/server/utils/rankTrackingFetch'
 import { getDataForSeoCredentials } from '~/server/utils/dataforseo'
 
 /**
@@ -63,13 +67,13 @@ export default defineEventHandler(async (event) => {
         rankContext: resolveSiteRankContext(siteRow),
       })
     } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e)
       console.error('[rank-tracking] background SERP refresh failed', e)
       try {
         const { getAdminPb, adminAuth } = await import('~/server/utils/pbServer')
-        const { clearRankKeywordsRefreshQueued } = await import('~/server/utils/rankTrackingFetch')
         const errPb = getAdminPb()
         await adminAuth(errPb)
-        await clearRankKeywordsRefreshQueued(errPb, sid)
+        await failRankKeywordRefresh(errPb, sid, msg.slice(0, 500) || 'Rank refresh failed.')
       } catch {
         // ignore
       }

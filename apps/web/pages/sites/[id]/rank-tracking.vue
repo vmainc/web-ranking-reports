@@ -25,7 +25,8 @@
           Positions update when you add keywords, and automatically Tuesday and Friday mornings (default US Central). Volume is US monthly search volume.
         </p>
         <p v-if="refreshPending" class="mt-2 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-900">
-          Refreshing rankings for the current tracking location…
+          Refreshing rankings for the current tracking location… This uses DataForSEO Live SERP (one call per
+          keyword, a few seconds apart). Research “Fetch keywords” uses Labs and is much faster.
         </p>
         <p
           v-if="!dataForSeoConfigured"

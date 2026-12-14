@@ -132,10 +132,12 @@ export default defineEventHandler(async (event) => {
   if (createdIds.length && domainForFetch) {
     rankFetchPending = true
     const sid = siteId
+    const { markRankKeywordsRefreshQueued } = await import('~/server/utils/rankTrackingFetch')
+    await markRankKeywordsRefreshQueued(pb, siteId, createdIds)
     void (async () => {
       try {
         const { getAdminPb, adminAuth } = await import('~/server/utils/pbServer')
-        const { runRankFetchForSite } = await import('~/server/utils/rankTrackingFetch')
+        const { runRankFetchForSite, failRankKeywordRefresh } = await import('~/server/utils/rankTrackingFetch')
         const { resolveSiteRankContext } = await import('~/server/utils/siteRankContext')
         const bgPb = getAdminPb()
         await adminAuth(bgPb)
@@ -146,9 +148,23 @@ export default defineEventHandler(async (event) => {
           rankContext: resolveSiteRankContext(siteRow),
         })
       } catch (e) {
+        const msg = e instanceof Error ? e.message : String(e)
         console.error('[rank-tracking] background SERP fetch after add failed', e)
+        try {
+          const { getAdminPb, adminAuth } = await import('~/server/utils/pbServer')
+          const { failRankKeywordRefresh } = await import('~/server/utils/rankTrackingFetch')
+          const errPb = getAdminPb()
+          await adminAuth(errPb)
+          await failRankKeywordRefresh(errPb, sid, msg.slice(0, 500) || 'Initial rank fetch failed.', {
+            keywordIds: createdIds,
+          })
+        } catch {
+          // ignore
+        }
       }
     })()
+  } else if (createdIds.length && !domainForFetch) {
+    rankFetchPending = false
   }
 
   return {
