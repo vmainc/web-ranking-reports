@@ -1,6 +1,10 @@
 import type PocketBase from 'pocketbase'
 import type { CrmClient } from '~/types'
 import { parseContactTags } from '~/utils/crmContactTags'
+import {
+  loadMarketingSuppressedEmailSet,
+  normalizeMarketingEmail,
+} from '~/server/utils/marketingEmailSuppression'
 
 export type RecipientResolutionMode = 'all' | 'site' | 'tag'
 
@@ -9,22 +13,29 @@ export type RecipientResolutionMode = 'all' | 'site' | 'tag'
  */
 export async function resolveCampaignRecipients(
   pb: PocketBase,
-  userId: string,
+  workspaceOwnerId: string,
   opts: { mode: RecipientResolutionMode; siteId?: string; tag?: string },
 ): Promise<CrmClient[]> {
-  let filter = `user = "${userId}" && email != null && email != ""`
+  let filter = `user = "${workspaceOwnerId}" && email != null && email != ""`
   if (opts.mode === 'site' && opts.siteId) {
     filter += ` && site = "${opts.siteId}"`
   }
 
   const rows = await pb.collection('crm_clients').getFullList<CrmClient>({ filter, batch: 500 })
 
+  let filtered = rows
   if (opts.mode === 'tag' && opts.tag?.trim()) {
     const t = opts.tag.trim().toLowerCase()
-    return rows.filter((c) => parseContactTags(c.tags_json).some((x) => x.toLowerCase() === t))
+    filtered = rows.filter((c) => parseContactTags(c.tags_json).some((x) => x.toLowerCase() === t))
   }
 
-  return rows
+  const suppressed = await loadMarketingSuppressedEmailSet(pb, workspaceOwnerId)
+  if (!suppressed.size) return filtered
+
+  return filtered.filter((c) => {
+    const em = normalizeMarketingEmail(c.email ?? '')
+    return em.includes('@') && !suppressed.has(em)
+  })
 }
 
 /** One row per unique email (first contact wins). */

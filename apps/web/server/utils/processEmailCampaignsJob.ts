@@ -1,6 +1,11 @@
 import type PocketBase from 'pocketbase'
 import { getAdminPb, adminAuth } from '~/server/utils/pbServer'
-import { finalizeCampaignHtmlForSend, personalizeCampaignHtml, sendCampaignHtmlEmail } from '~/server/utils/campaignEmail'
+import {
+  finalizeCampaignHtmlForRecipient,
+  finalizeCampaignHtmlForSend,
+  sendCampaignHtmlEmail,
+} from '~/server/utils/campaignEmail'
+import { isMarketingEmailSuppressed } from '~/server/utils/marketingEmailSuppression'
 import { logCrmEmailSent } from '~/server/utils/logCrmEmailSent'
 import { requireCrmOwnerId } from '~/server/utils/workspace'
 
@@ -125,15 +130,30 @@ export async function runProcessEmailCampaignsJob(): Promise<void> {
     // Send at most `batch` messages this tick for this campaign (stay under provider rate limits).
     for (const rec of slice) {
       const contactId = typeof rec.contact === 'string' ? rec.contact : ''
+      if (await isMarketingEmailSuppressed(pb, agencyOwnerId, rec.email)) {
+        try {
+          await pb.collection('email_recipients').update(rec.id, {
+            status: 'failed',
+          })
+        } catch {
+          // ignore
+        }
+        continue
+      }
       const name = contactId ? await loadContactName(pb, contactId) : ''
       const withFooter = await finalizeCampaignHtmlForSend(pb, agencyOwnerId, campaign.body_html)
-      const html = personalizeCampaignHtml(withFooter, { name, email: rec.email })
+      const { html, listUnsubscribeUrl } = finalizeCampaignHtmlForRecipient(withFooter, agencyOwnerId, {
+        ...(contactId ? { id: contactId } : {}),
+        name,
+        email: rec.email,
+      })
       try {
         const sentAt = new Date().toISOString()
         await sendCampaignHtmlEmail(pb, agencyOwnerId, {
           to: rec.email,
           subject: campaign.subject,
           html,
+          listUnsubscribeUrl,
         })
         await pb.collection('email_recipients').update(rec.id, {
           status: 'sent',

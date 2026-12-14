@@ -34,6 +34,23 @@
             <p class="text-xs font-medium uppercase text-surface-500">Status</p>
             <span class="inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium" :class="statusClass(client.status)">{{ statusLabel(client.status) }}</span>
           </div>
+          <div v-if="client.marketingUnsubscribed" class="sm:col-span-2">
+            <p class="text-xs font-medium uppercase text-surface-500">Marketing email</p>
+            <div class="mt-1 flex flex-wrap items-center gap-2">
+              <span class="inline-flex rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-medium text-amber-900">
+                Unsubscribed from campaigns
+              </span>
+              <button
+                type="button"
+                class="text-xs font-medium text-primary-600 hover:text-primary-700"
+                :disabled="marketingResubscribePending"
+                @click="allowMarketingAgain"
+              >
+                {{ marketingResubscribePending ? 'Saving…' : 'Allow campaign emails again' }}
+              </button>
+            </div>
+            <p v-if="marketingResubscribeMessage" class="mt-1 text-xs text-surface-600">{{ marketingResubscribeMessage }}</p>
+          </div>
           <div v-if="client.website" class="sm:col-span-2">
             <p class="text-xs font-medium uppercase text-surface-500">Website</p>
             <a
@@ -206,7 +223,7 @@
             <div class="flex items-center justify-between gap-2">
               <span
                 class="rounded px-2 py-0.5 text-xs font-medium"
-                :class="a.kind === 'report_sent' ? 'bg-sky-500/20 text-sky-200' : 'bg-surface-100 text-surface-700'"
+                :class="contactKindClass(a.kind)"
               >{{ crmContactKindLabel(a.kind) }}</span>
               <div class="flex items-center gap-3">
                 <span class="text-sm text-surface-500">{{ formatDate(a.happened_at) }}</span>
@@ -846,6 +863,8 @@ const showTaskModal = ref(false)
 const showEditModal = ref(false)
 const editSaving = ref(false)
 const deletePending = ref(false)
+const marketingResubscribePending = ref(false)
+const marketingResubscribeMessage = ref('')
 const activitySaving = ref(false)
 const editingActivityId = ref<string | null>(null)
 const activityKindLocked = ref(false)
@@ -981,6 +1000,35 @@ function publicProposalUrl(p: Proposal) {
   const base = String(runtimeConfig.public.appUrl || '').replace(/\/+$/, '')
   const origin = base || (import.meta.client ? window.location.origin : '')
   return origin ? `${origin}/p/${token}` : ''
+}
+
+function contactKindClass(kind: string) {
+  if (kind === 'report_sent') return 'bg-sky-100 text-sky-800'
+  if (kind === 'marketing_unsubscribed') return 'bg-amber-100 text-amber-900'
+  if (kind === 'marketing_resubscribed') return 'bg-emerald-100 text-emerald-800'
+  return 'bg-surface-100 text-surface-700'
+}
+
+async function allowMarketingAgain() {
+  if (!client.value?.id) return
+  marketingResubscribePending.value = true
+  marketingResubscribeMessage.value = ''
+  try {
+    const res = await $fetch<{ changed?: boolean }>(`/api/crm/clients/${client.value.id}/marketing-resubscribe`, {
+      method: 'POST',
+      headers: authHeaders(),
+    })
+    marketingResubscribeMessage.value = res.changed
+      ? 'Campaign emails are allowed again for this contact.'
+      : 'This contact was not on the marketing unsubscribe list.'
+    await loadClient()
+    await loadContact()
+  } catch (e: unknown) {
+    const err = e as { data?: { message?: string }; message?: string }
+    marketingResubscribeMessage.value = err?.data?.message ?? err?.message ?? 'Could not update marketing preference.'
+  } finally {
+    marketingResubscribePending.value = false
+  }
 }
 
 function contactSummaryLines(summary: string | null | undefined) {

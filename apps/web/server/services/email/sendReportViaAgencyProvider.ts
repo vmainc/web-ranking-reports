@@ -13,6 +13,7 @@ export interface SendReportViaAgencyInput {
   fromName?: string
   replyTo?: string
   attachments?: EmailAttachment[]
+  listUnsubscribeUrl?: string
 }
 
 /**
@@ -47,6 +48,7 @@ export async function sendReportViaAgencyProvider(
       fromName: input.fromName,
       replyTo: input.replyTo,
       attachments: input.attachments,
+      listUnsubscribeUrl: input.listUnsubscribeUrl,
     })
     logAgencyEmailDelivery({
       agencyId: input.agencyOwnerId,

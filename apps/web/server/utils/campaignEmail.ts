@@ -1,6 +1,11 @@
 import type PocketBase from 'pocketbase'
 import type { CrmClient } from '~/types'
 import { sendHtmlEmail } from '~/server/utils/smtpSend'
+import { createMarketingUnsubscribeToken } from '~/server/utils/marketingUnsubscribeToken'
+import {
+  appendMarketingUnsubscribeBlockHtml,
+  buildMarketingUnsubscribeUrls,
+} from '~/server/utils/marketingEmailSuppression'
 import {
   getAgencyEmailIntegration,
   sanitizeHtmlTemplate,
@@ -66,7 +71,14 @@ export function htmlToPlainText(html: string): string {
 export async function sendCampaignHtmlEmail(
   pb: PocketBase,
   agencyOwnerId: string,
-  opts: { to: string; subject: string; html: string; fromName?: string; replyTo?: string },
+  opts: {
+    to: string
+    subject: string
+    html: string
+    fromName?: string
+    replyTo?: string
+    listUnsubscribeUrl?: string
+  },
 ): Promise<{ provider: string; senderEmail: string }> {
   let fromName = opts.fromName?.trim()
   let replyTo = opts.replyTo?.trim()
@@ -90,6 +102,7 @@ export async function sendCampaignHtmlEmail(
       text,
       fromName,
       replyTo,
+      listUnsubscribeUrl: opts.listUnsubscribeUrl,
     })
     return { provider: result.provider, senderEmail: result.senderEmail }
   } catch (e) {
@@ -103,6 +116,7 @@ export async function sendCampaignHtmlEmail(
       text,
       fromName,
       replyTo,
+      listUnsubscribeUrl: opts.listUnsubscribeUrl,
     })
     return { provider: 'system', senderEmail: '' }
   }
@@ -121,4 +135,25 @@ export function personalizeCampaignHtml(html: string, contact: Pick<CrmClient, '
   const full = (contact.name ?? '').trim()
   const firstName = full.split(/\s+/).filter(Boolean)[0] ?? ''
   return html.replace(/\{\{\s*email\s*\}\}/gi, email).replace(/\{\{\s*first_name\s*\}\}/gi, firstName)
+}
+
+export function buildCampaignUnsubscribeUrls(
+  workspaceOwnerId: string,
+  contact: Pick<CrmClient, 'email'> & { id?: string },
+): { pageUrl: string; oneClickUrl: string } {
+  const email = (contact.email ?? '').trim()
+  const token = createMarketingUnsubscribeToken(workspaceOwnerId, email, contact.id || null)
+  return buildMarketingUnsubscribeUrls(token)
+}
+
+/** Personalize merge tags and append mandatory marketing unsubscribe footer. */
+export function finalizeCampaignHtmlForRecipient(
+  bodyWithAgencyFooter: string,
+  workspaceOwnerId: string,
+  contact: Pick<CrmClient, 'name' | 'email'> & { id?: string },
+): { html: string; listUnsubscribeUrl: string } {
+  const urls = buildCampaignUnsubscribeUrls(workspaceOwnerId, contact)
+  const personalized = personalizeCampaignHtml(bodyWithAgencyFooter, contact)
+  const html = appendMarketingUnsubscribeBlockHtml(personalized, urls.pageUrl)
+  return { html, listUnsubscribeUrl: urls.oneClickUrl }
 }

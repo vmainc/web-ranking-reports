@@ -1,4 +1,5 @@
 import { getAdminPb, adminAuth, getUserIdFromRequest } from '~/server/utils/pbServer'
+import { requireCrmOwnerId } from '~/server/utils/workspace'
 import { dedupeRecipientsByEmail, resolveCampaignRecipients, type RecipientResolutionMode } from '~/server/utils/emailCampaignRecipients'
 
 type Action = 'draft' | 'send_now' | 'schedule'
@@ -53,8 +54,9 @@ export default defineEventHandler(async (event) => {
 
   const pb = getAdminPb()
   await adminAuth(pb)
+  const crmOwnerId = await requireCrmOwnerId(pb, userId)
 
-  const rawContacts = await resolveCampaignRecipients(pb, userId, {
+  const rawContacts = await resolveCampaignRecipients(pb, crmOwnerId, {
     mode: recipientMode,
     siteId: body?.siteId?.trim(),
     tag: body?.tag?.trim(),

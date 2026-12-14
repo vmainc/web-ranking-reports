@@ -184,10 +184,11 @@
             rows="4"
             maxlength="3000"
             class="mt-1 w-full font-mono text-sm rounded-lg border border-surface-300 px-3 py-2"
-            placeholder="<p style='font-size:12px;color:#666;'>Virtual Market Advantage · Kansas City, MO<br>Reply to unsubscribe from our list.</p>"
+            placeholder="<p style='font-size:12px;color:#666;'>Virtual Market Advantage · Kansas City, MO</p>"
           />
           <p class="mt-1 text-xs text-surface-500">
-            Appended to every CRM marketing send and test email (address line, unsubscribe note, etc.).
+            Appended to every CRM campaign and test send (address line, etc.). A signed
+            <strong>Unsubscribe</strong> link is added automatically and honored per workspace.
           </p>
         </div>
       </div>

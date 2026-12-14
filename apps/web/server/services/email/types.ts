@@ -41,6 +41,8 @@ export interface SendEmailInput {
   cc?: string | string[]
   bcc?: string | string[]
   attachments?: EmailAttachment[]
+  /** RFC 2369 one-click unsubscribe URL (marketing campaigns). */
+  listUnsubscribeUrl?: string
 }
 
 export interface SendEmailResult {

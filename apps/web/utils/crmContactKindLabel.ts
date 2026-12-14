@@ -12,6 +12,8 @@ const LABELS: Record<CrmContactPoint['kind'], string> = {
   proposal_accepted: 'Proposal accepted',
   proposal_declined: 'Proposal declined',
   proposal_superseded: 'Proposal superseded',
+  marketing_unsubscribed: 'Unsubscribed',
+  marketing_resubscribed: 'Marketing re-enabled',
 }
 
 export function crmContactKindLabel(kind: CrmContactPoint['kind'] | string): string {

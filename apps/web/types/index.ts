@@ -223,6 +223,8 @@ export interface CrmClient {
   site?: string | null
   created: string
   updated: string
+  /** Present on GET /api/crm/clients/:id — workspace marketing suppression by email. */
+  marketingUnsubscribed?: boolean
   expand?: { site?: Site }
 }
 
@@ -311,6 +313,8 @@ export interface CrmContactPoint {
     | 'proposal_accepted'
     | 'proposal_declined'
     | 'proposal_superseded'
+    | 'marketing_unsubscribed'
+    | 'marketing_resubscribed'
   happened_at: string
   summary?: string | null
   created: string

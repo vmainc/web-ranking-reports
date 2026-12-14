@@ -35,6 +35,15 @@ cd ~/web-ranking-reports
 docker compose -f infra/docker-compose.yml restart pb
 ```
 
+Marketing unsubscribe (email campaigns): from `apps/web` with production PB admin env:
+
+```bash
+cd ~/web-ranking-reports/apps/web
+POCKETBASE_URL=https://pb.webrankingreports.com node scripts/add-marketing-unsubscribe-collections.mjs
+```
+
+Requires `STATE_SIGNING_SECRET` on the web service (same as PDF tokens) so unsubscribe links are signed.
+
 ## 5) VPS — Quick health checks
 
 ```bash

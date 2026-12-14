@@ -64,6 +64,7 @@ function buildMimeMessage(opts: {
   cc: string[]
   bcc: string[]
   replyTo?: string
+  listUnsubscribeUrl?: string
   subject: string
   html: string
   text: string
@@ -83,6 +84,10 @@ function buildMimeMessage(opts: {
   if (opts.cc.length) headers.push(`Cc: ${opts.cc.join(', ')}`)
   if (opts.bcc.length) headers.push(`Bcc: ${opts.bcc.join(', ')}`)
   if (opts.replyTo?.trim()) headers.push(`Reply-To: ${opts.replyTo.trim()}`)
+  if (opts.listUnsubscribeUrl?.trim()) {
+    headers.push(`List-Unsubscribe: <${opts.listUnsubscribeUrl.trim()}>`)
+    headers.push('List-Unsubscribe-Post: List-Unsubscribe=One-Click')
+  }
 
   const hasAttachments = Boolean(opts.attachments?.length)
   if (!hasAttachments) {
@@ -314,6 +319,7 @@ export class GoogleGmailProvider implements EmailProvider {
       cc: normalizeRecipients(input.cc),
       bcc: normalizeRecipients(input.bcc),
       replyTo: input.replyTo?.trim() || this.replyTo || undefined,
+      listUnsubscribeUrl: input.listUnsubscribeUrl?.trim() || undefined,
       subject: input.subject,
       html: input.html,
       text,

@@ -63,6 +63,7 @@ export default defineNuxtRouteMiddleware((to) => {
   if (isPublicWebsiteAudit) return
   const isPublicProposal = path === '/p' || path.startsWith('/p/')
   if (isPublicProposal) return
+  if (path === '/email/unsubscribe') return
   if (hasPdfToken && isPdfCaptureRoute) return
 
   if (isPublicMarketing) return

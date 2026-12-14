@@ -127,6 +127,7 @@ export async function sendHtmlEmail(opts: {
   text?: string
   fromName?: string
   replyTo?: string
+  listUnsubscribeUrl?: string
   attachments?: Array<{ filename: string; content: Buffer; contentType?: string }>
 }): Promise<void> {
   const pb = getAdminPb()
@@ -192,6 +193,10 @@ export async function sendHtmlEmail(opts: {
       }))
     : undefined
 
+  const listUnsub =
+    typeof opts.listUnsubscribeUrl === 'string' && opts.listUnsubscribeUrl.trim()
+      ? opts.listUnsubscribeUrl.trim()
+      : ''
   await transporter.sendMail({
     from: `"${fromName}" <${fromAddr}>`,
     to: opts.to,
@@ -199,6 +204,14 @@ export async function sendHtmlEmail(opts: {
     subject: opts.subject,
     text: opts.text ?? opts.html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim(),
     html: opts.html,
+    ...(listUnsub
+      ? {
+          headers: {
+            'List-Unsubscribe': `<${listUnsub}>`,
+            'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+          },
+        }
+      : {}),
     ...(attachments ? { attachments } : {}),
   })
 }
