@@ -1,5 +1,6 @@
 import { getAdminPb, adminAuth, getUserIdFromRequest } from '~/server/utils/pbServer'
 import type { EmailCampaignListItem } from '~/types'
+import { emailCampaignsSetupHint, isPbCollectionMissingError } from '~/server/utils/emailCampaignsPb'
 
 type Row = {
   id: string
@@ -28,7 +29,14 @@ export default defineEventHandler(async (event) => {
       sort: '-created',
       batch: 100,
     })
-  } catch {
+  } catch (e) {
+    if (isPbCollectionMissingError(e)) {
+      return {
+        campaigns: [] as EmailCampaignListItem[],
+        setupRequired: true,
+        setupMessage: emailCampaignsSetupHint,
+      }
+    }
     return { campaigns: [] as EmailCampaignListItem[] }
   }
 

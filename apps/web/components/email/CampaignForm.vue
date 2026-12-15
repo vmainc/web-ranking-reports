@@ -1,5 +1,13 @@
 <template>
   <form class="space-y-6" @submit.prevent="onSubmit('draft')">
+    <div
+      v-if="error"
+      class="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"
+      role="alert"
+    >
+      {{ error }}
+    </div>
+
     <EmailCampaignTemplatePicker
       :initial-template-id="initialTemplateId"
       @apply="applyStarterTemplate"
@@ -128,9 +136,13 @@
           placeholder="newsletter"
         />
       </div>
+      <p v-if="audiencePreviewLoading" class="mt-2 text-xs text-surface-500">Checking audience…</p>
+      <p v-else-if="audiencePreviewError" class="mt-2 text-xs text-amber-800">{{ audiencePreviewError }}</p>
+      <p v-else-if="audiencePreviewCount != null" class="mt-2 text-xs text-surface-600">
+        <strong>{{ audiencePreviewCount }}</strong>
+        contact{{ audiencePreviewCount === 1 ? '' : 's' }} will receive this campaign (unsubscribed addresses excluded).
+      </p>
     </div>
-
-    <p v-if="error" class="text-sm text-red-600">{{ error }}</p>
 
     <div class="flex flex-wrap gap-3">
       <button
@@ -179,6 +191,7 @@
 <script setup lang="ts">
 import type { Site } from '~/types'
 import type { EmailCampaignStarterTemplate } from '~/utils/emailCampaignStarterTemplates'
+import { getApiErrorMessage } from '~/utils/apiError'
 
 const props = defineProps<{
   sites: Site[]
@@ -208,6 +221,9 @@ const siteId = ref('')
 const tag = ref('')
 const sendAtLocal = ref('')
 const scheduleOpen = ref(false)
+const audiencePreviewCount = ref<number | null>(null)
+const audiencePreviewLoading = ref(false)
+const audiencePreviewError = ref('')
 const busy = ref(false)
 const error = ref('')
 const testTo = ref('')
@@ -233,13 +249,54 @@ function applyStarterTemplate(t: EmailCampaignStarterTemplate) {
   loadedFromCampaignName.value = ''
 }
 
+let audiencePreviewTimer: ReturnType<typeof setTimeout> | null = null
+
+async function refreshAudiencePreview() {
+  audiencePreviewError.value = ''
+  if (recipientMode.value === 'site' && !siteId.value) {
+    audiencePreviewCount.value = null
+    return
+  }
+  if (recipientMode.value === 'tag' && !tag.value.trim()) {
+    audiencePreviewCount.value = null
+    return
+  }
+  audiencePreviewLoading.value = true
+  try {
+    const res = await $fetch<{ recipientCount: number }>('/api/email-campaigns/audience-preview', {
+      headers: authHeaders(),
+      query: {
+        mode: recipientMode.value,
+        ...(recipientMode.value === 'site' ? { siteId: siteId.value } : {}),
+        ...(recipientMode.value === 'tag' ? { tag: tag.value.trim() } : {}),
+      },
+    })
+    audiencePreviewCount.value = res.recipientCount
+  } catch (e: unknown) {
+    audiencePreviewCount.value = null
+    audiencePreviewError.value = getApiErrorMessage(e) || 'Could not load audience size.'
+  } finally {
+    audiencePreviewLoading.value = false
+  }
+}
+
+function scheduleAudiencePreview() {
+  if (audiencePreviewTimer) clearTimeout(audiencePreviewTimer)
+  audiencePreviewTimer = setTimeout(() => {
+    void refreshAudiencePreview()
+  }, 300)
+}
+
+watch([recipientMode, siteId, tag], () => scheduleAudiencePreview(), { immediate: true })
+
 onMounted(() => {
-  if (testTo.value.trim()) return
   const model = pb.authStore.model as { name?: string; email?: string } | null
-  const email = typeof model?.email === 'string' ? model.email.trim() : ''
-  if (email) testTo.value = email
-  const first = (model?.name ?? '').trim().split(/\s+/)[0]
-  if (first) testFirstName.value = first
+  if (!testTo.value.trim()) {
+    const email = typeof model?.email === 'string' ? model.email.trim() : ''
+    if (email) testTo.value = email
+    const first = (model?.name ?? '').trim().split(/\s+/)[0]
+    if (first) testFirstName.value = first
+  }
 
   void $fetch<{ campaignFooterHtml: string }>('/api/email-campaigns/footer-preview', { headers: authHeaders() })
     .then((res) => {
@@ -357,9 +414,7 @@ async function onSubmit(action: 'draft' | 'send_now' | 'schedule') {
     scheduleOpen.value = false
     emit('created')
   } catch (e: unknown) {
-    const fe = e as { data?: { message?: string }; message?: string }
-    const msg = fe?.data?.message || fe?.message
-    error.value = msg || (e instanceof Error ? e.message : 'Could not save campaign')
+    error.value = getApiErrorMessage(e) || 'Could not save campaign'
   } finally {
     busy.value = false
   }

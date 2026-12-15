@@ -1,6 +1,7 @@
 import { getAdminPb, adminAuth, getUserIdFromRequest } from '~/server/utils/pbServer'
 import { requireCrmOwnerId } from '~/server/utils/workspace'
 import { dedupeRecipientsByEmail, resolveCampaignRecipients, type RecipientResolutionMode } from '~/server/utils/emailCampaignRecipients'
+import { throwEmailCampaignsSetupError } from '~/server/utils/emailCampaignsPb'
 
 type Action = 'draft' | 'send_now' | 'schedule'
 
@@ -56,15 +57,24 @@ export default defineEventHandler(async (event) => {
   await adminAuth(pb)
   const crmOwnerId = await requireCrmOwnerId(pb, userId)
 
-  const rawContacts = await resolveCampaignRecipients(pb, crmOwnerId, {
-    mode: recipientMode,
-    siteId: body?.siteId?.trim(),
-    tag: body?.tag?.trim(),
-  })
+  let rawContacts: Awaited<ReturnType<typeof resolveCampaignRecipients>>
+  try {
+    rawContacts = await resolveCampaignRecipients(pb, crmOwnerId, {
+      mode: recipientMode,
+      siteId: body?.siteId?.trim(),
+      tag: body?.tag?.trim(),
+    })
+  } catch (e) {
+    throwEmailCampaignsSetupError(e)
+  }
   const contacts = dedupeRecipientsByEmail(rawContacts)
 
   if ((action === 'send_now' || action === 'schedule') && !contacts.length) {
-    throw createError({ statusCode: 400, message: 'No contacts with email match this audience' })
+    throw createError({
+      statusCode: 400,
+      message:
+        'No one in this audience can receive a campaign email. Add CRM contacts with email addresses, or check that they have not unsubscribed from marketing emails.',
+    })
   }
 
   let status: 'draft' | 'scheduled' | 'sending' = 'draft'
@@ -76,29 +86,42 @@ export default defineEventHandler(async (event) => {
     status = 'sending'
   }
 
-  const campaign = await pb.collection('email_campaigns').create({
-    name,
-    subject,
-    body_html: bodyHtml,
-    status,
-    send_at: sendAtStored,
-    sent_at: null,
-    created_by: userId,
-  })
+  let campaignId: string
+  try {
+    const campaign = await pb.collection('email_campaigns').create({
+      name,
+      subject,
+      body_html: bodyHtml,
+      status,
+      send_at: sendAtStored,
+      sent_at: null,
+      created_by: userId,
+    })
+    campaignId = campaign.id
+  } catch (e) {
+    throwEmailCampaignsSetupError(e)
+  }
 
-  const campaignId = campaign.id
   for (const c of contacts) {
     const email = (c.email ?? '').trim()
     if (!email) continue
-    await pb.collection('email_recipients').create({
-      campaign: campaignId,
-      contact: c.id,
-      email,
-      status: 'pending',
-      sent_at: null,
-    })
+    try {
+      await pb.collection('email_recipients').create({
+        campaign: campaignId,
+        contact: c.id,
+        email,
+        status: 'pending',
+        sent_at: null,
+      })
+    } catch (e) {
+      throwEmailCampaignsSetupError(e)
+    }
   }
 
   // Draft with zero matching emails: still valid — no recipient rows.
-  return { campaign: await pb.collection('email_campaigns').getOne(campaignId) }
+  try {
+    return { campaign: await pb.collection('email_campaigns').getOne(campaignId) }
+  } catch (e) {
+    throwEmailCampaignsSetupError(e)
+  }
 })

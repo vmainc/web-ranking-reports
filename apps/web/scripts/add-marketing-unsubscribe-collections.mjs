@@ -39,11 +39,65 @@ async function auth() {
   return (await res.json()).token
 }
 
+async function listCollections(token) {
+  const listRes = await fetch(`${PB_URL}/api/collections?perPage=500`, { headers: { Authorization: token } })
+  if (!listRes.ok) throw new Error(`List collections failed: ${await listRes.text()}`)
+  const raw = await listRes.json()
+  return Array.isArray(raw) ? raw : raw.items || []
+}
+
+function isNameExistsError(err) {
+  const s = String(err?.message || err || '')
+  return /validation_collection_name_exists|Collection name must be unique/i.test(s)
+}
+
+async function postCollection(token, payload) {
+  const res = await fetch(`${PB_URL}/api/collections`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: token },
+    body: JSON.stringify(payload),
+  })
+  const text = await res.text()
+  if (res.ok) return
+  let detail = text
+  try {
+    detail = JSON.stringify(JSON.parse(text), null, 2)
+  } catch {
+    /* keep */
+  }
+  const err = new Error(`HTTP ${res.status} creating ${payload.name}:\n${detail}`)
+  throw err
+}
+
+async function ensureCollection(token, payload) {
+  const cols = await listCollections(token)
+  if (cols.some((c) => c.name === payload.name)) {
+    console.log(`${payload.name} already exists.`)
+    return
+  }
+  try {
+    await postCollection(token, payload)
+    console.log(`Created collection: ${payload.name}`)
+  } catch (e1) {
+    if (isNameExistsError(e1)) return
+    const after = await listCollections(token)
+    if (after.some((c) => c.name === payload.name)) {
+      console.warn(`Create reported error but ${payload.name} exists; continuing.`)
+      return
+    }
+    if (payload.indexes?.length) {
+      console.warn(`Create with indexes failed; retrying without indexes.\n`, String(e1.message || e1).slice(0, 800))
+      await postCollection(token, { ...payload, indexes: [] })
+      console.log(`Created collection: ${payload.name} (without indexes)`)
+      return
+    }
+    throw e1
+  }
+}
+
 async function main() {
   const token = await auth()
-  const listRes = await fetch(`${PB_URL}/api/collections?perPage=200`, { headers: { Authorization: token } })
-  const raw = await listRes.json()
-  let collections = Array.isArray(raw) ? raw : raw.items || []
+  let collections = await listCollections(token)
 
   const usersCol = collections.find((c) => c.name === 'users')
   const crmCol = collections.find((c) => c.name === 'crm_clients')
@@ -54,62 +108,41 @@ async function main() {
     process.exit(1)
   }
 
-  if (!collections.some((c) => c.name === 'marketing_email_suppressions')) {
-    const body = {
-      name: 'marketing_email_suppressions',
-      type: 'base',
-      listRule: '',
-      viewRule: '',
-      createRule: '',
-      updateRule: '',
-      deleteRule: '',
-      schema: [
-        {
-          name: 'user',
-          type: 'relation',
-          required: true,
-          options: {
-            collectionId: usersCol.id,
-            maxSelect: 1,
-            cascadeDelete: true,
-            displayFields: ['email', 'name'],
-          },
-        },
-        { name: 'email', type: 'text', required: true, options: { min: 3, max: 320 } },
-        { name: 'unsubscribed_at', type: 'text', required: true, options: { min: 10, max: 40 } },
-        {
-          name: 'client',
-          type: 'relation',
-          required: false,
-          options: {
-            collectionId: crmCol.id,
-            maxSelect: 1,
-            cascadeDelete: false,
-            displayFields: ['name', 'email'],
-          },
-        },
-        {
-          name: 'source',
-          type: 'select',
-          required: false,
-          options: { maxSelect: 1, values: ['link', 'admin'] },
-        },
-      ],
-      indexes: [
-        'CREATE UNIQUE INDEX idx_mkt_sup_user_email ON marketing_email_suppressions (user, email)',
-        'CREATE INDEX idx_mkt_sup_user ON marketing_email_suppressions (user)',
-      ],
-    }
-    const res = await fetch(`${PB_URL}/api/collections`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: token },
-      body: JSON.stringify(body),
-    })
-    if (!res.ok) throw new Error(await res.text())
-    console.log('Created collection: marketing_email_suppressions')
-  } else {
-    console.log('marketing_email_suppressions already exists.')
-  }
+  // Skip unique (user, email) index — flaky on some PB versions; app enforces upsert by filter.
+  await ensureCollection(token, {
+    name: 'marketing_email_suppressions',
+    type: 'base',
+    listRule: '',
+    viewRule: '',
+    createRule: '',
+    updateRule: '',
+    deleteRule: '',
+    schema: [
+      {
+        name: 'user',
+        type: 'relation',
+        required: true,
+        options: { collectionId: usersCol.id, maxSelect: 1, cascadeDelete: true },
+      },
+      { name: 'email', type: 'text', required: true, options: { min: 3, max: 320 } },
+      { name: 'unsubscribed_at', type: 'text', required: true, options: { min: 10, max: 40 } },
+      {
+        name: 'client',
+        type: 'relation',
+        required: false,
+        options: { collectionId: crmCol.id, maxSelect: 1, cascadeDelete: false },
+      },
+      {
+        name: 'source',
+        type: 'select',
+        required: false,
+        options: { maxSelect: 1, values: ['link', 'admin'] },
+      },
+    ],
+    indexes: ['CREATE INDEX idx_mkt_sup_user ON marketing_email_suppressions (user)'],
+  })
+
+  collections = await listCollections(token)
 
   if (contactPoints) {
     const schema = Array.isArray(contactPoints.schema) ? contactPoints.schema : []

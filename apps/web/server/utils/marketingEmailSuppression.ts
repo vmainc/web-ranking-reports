@@ -246,7 +246,7 @@ export function buildMarketingUnsubscribeUrls(token: string): {
 export function appendMarketingUnsubscribeBlockHtml(html: string, pageUrl: string): string {
   const body = html.trim()
   const href = pageUrl.replace(/&/g, '&amp;').replace(/"/g, '&quot;')
-  const block = `<p style="margin-top:1.25em;font-size:12px;line-height:1.5;color:#6b7280;">You received this marketing email from your agency contact. <a href="${href}" style="color:#6b7280;">Unsubscribe</a> from future campaign emails.</p>`
+  const block = `<p style="margin-top:1.25em;font-size:12px;line-height:1.5;color:#6b7280;text-align:center;">You received this marketing email from your agency contact. <a href="${href}" style="color:#6b7280;">Unsubscribe</a> from future campaign emails.</p>`
   if (!body) return block
   if (/unsubscribe/i.test(body) && pageUrl && body.includes(pageUrl)) return body
   return `${body}\n${block}`

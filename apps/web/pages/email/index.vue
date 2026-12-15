@@ -17,6 +17,14 @@
 
     <EmailMarketingNav />
 
+    <div
+      v-if="setupMessage"
+      class="mb-6 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950"
+      role="alert"
+    >
+      {{ setupMessage }}
+    </div>
+
     <email-campaign-list :campaigns="campaigns" :pending="pending" />
   </div>
 </template>
@@ -29,6 +37,7 @@ definePageMeta({ layout: 'default' })
 const pb = usePocketbase()
 const campaigns = ref<EmailCampaignListItem[]>([])
 const pending = ref(true)
+const setupMessage = ref('')
 
 function authHeaders(): Record<string, string> {
   const token = pb.authStore.token
@@ -38,10 +47,16 @@ function authHeaders(): Record<string, string> {
 async function load() {
   pending.value = true
   try {
-    const data = await $fetch<{ campaigns: EmailCampaignListItem[] }>('/api/email-campaigns', { headers: authHeaders() })
+    const data = await $fetch<{
+      campaigns: EmailCampaignListItem[]
+      setupRequired?: boolean
+      setupMessage?: string
+    }>('/api/email-campaigns', { headers: authHeaders() })
     campaigns.value = data.campaigns ?? []
+    setupMessage.value = data.setupRequired && data.setupMessage ? data.setupMessage : ''
   } catch {
     campaigns.value = []
+    setupMessage.value = ''
   } finally {
     pending.value = false
   }

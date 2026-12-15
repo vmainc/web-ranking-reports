@@ -35,12 +35,16 @@ cd ~/web-ranking-reports
 docker compose -f infra/docker-compose.yml restart pb
 ```
 
-Marketing unsubscribe (email campaigns): from `apps/web` with production PB admin env:
+Email campaigns + marketing unsubscribe (PocketBase). The VPS host usually has no `node`; the web Docker image does not ship `scripts/`. From repo root on the VPS:
 
 ```bash
-cd ~/web-ranking-reports/apps/web
-POCKETBASE_URL=https://pb.webrankingreports.com node scripts/add-marketing-unsubscribe-collections.mjs
+cd ~/web-ranking-reports
+RUN_PB_SCRIPT='docker run --rm -v "$PWD/apps/web:/work" -w /work --env-file infra/.env -e POCKETBASE_URL=https://pb.webrankingreports.com node:22-alpine node'
+eval "$RUN_PB_SCRIPT scripts/add-email-campaigns-collections.mjs"
+eval "$RUN_PB_SCRIPT scripts/add-marketing-unsubscribe-collections.mjs"
 ```
+
+Or from your Mac (with Node installed): `cd apps/web` and set `POCKETBASE_URL` + `POCKETBASE_ADMIN_*` to production PB.
 
 Requires `STATE_SIGNING_SECRET` on the web service (same as PDF tokens) so unsubscribe links are signed.
 

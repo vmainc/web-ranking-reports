@@ -3,6 +3,7 @@
  * Create PocketBase collections `email_campaigns` and `email_recipients`.
  * Run: node scripts/add-email-campaigns-collections.mjs
  * Env: PB_URL / POCKETBASE_URL, PB_ADMIN_EMAIL, PB_ADMIN_PASSWORD
+ * VPS: ../infra/run-email-campaigns-collections.sh
  */
 import { readFileSync, existsSync } from 'fs'
 import { dirname, join } from 'path'
@@ -41,11 +42,80 @@ async function auth() {
   return data.token
 }
 
+async function listCollections(token) {
+  const listRes = await fetch(`${PB_URL}/api/collections?perPage=500`, { headers: { Authorization: token } })
+  if (!listRes.ok) throw new Error(`List collections failed: ${await listRes.text()}`)
+  const raw = await listRes.json()
+  return Array.isArray(raw) ? raw : raw.items || []
+}
+
+function isNameExistsError(err) {
+  const s = String(err?.message || err || '')
+  return /validation_collection_name_exists|Collection name must be unique/i.test(s)
+}
+
+async function postCollection(token, payload) {
+  const res = await fetch(`${PB_URL}/api/collections`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: token },
+    body: JSON.stringify(payload),
+  })
+  const text = await res.text()
+  if (res.ok) return { created: true, body: text }
+  let detail = text
+  try {
+    detail = JSON.stringify(JSON.parse(text), null, 2)
+  } catch {
+    /* keep raw */
+  }
+  const err = new Error(`HTTP ${res.status} creating ${payload.name}:\n${detail}`)
+  err.status = res.status
+  throw err
+}
+
+async function ensureCollection(token, payload) {
+  const cols = await listCollections(token)
+  if (cols.some((c) => c.name === payload.name)) {
+    console.log(`${payload.name} already exists.`)
+    return 'exists'
+  }
+  try {
+    await postCollection(token, payload)
+    console.log(`Created collection: ${payload.name}`)
+    return 'created'
+  } catch (e1) {
+    if (isNameExistsError(e1)) {
+      console.log(`Collection already exists: ${payload.name}`)
+      return 'exists'
+    }
+    const after = await listCollections(token)
+    if (after.some((c) => c.name === payload.name)) {
+      console.warn(`Create reported error but ${payload.name} exists; continuing.`)
+      return 'exists'
+    }
+    if (payload.indexes?.length) {
+      console.warn(`Create with indexes failed; retrying without indexes.\n`, String(e1.message || e1).slice(0, 800))
+      try {
+        await postCollection(token, { ...payload, indexes: [] })
+        console.log(`Created collection: ${payload.name} (without indexes)`)
+        return 'created'
+      } catch (e2) {
+        if (isNameExistsError(e2)) return 'exists'
+        const after2 = await listCollections(token)
+        if (after2.some((c) => c.name === payload.name)) {
+          console.warn(`Retry failed but ${payload.name} exists; continuing.`)
+          return 'exists'
+        }
+        throw e2
+      }
+    }
+    throw e1
+  }
+}
+
 async function main() {
   const token = await auth()
-  const listRes = await fetch(`${PB_URL}/api/collections?perPage=200`, { headers: { Authorization: token } })
-  const raw = await listRes.json()
-  const collections = Array.isArray(raw) ? raw : raw.items || []
+  let collections = await listCollections(token)
 
   const usersCol = collections.find((c) => c.name === 'users')
   const crmCol = collections.find((c) => c.name === 'crm_clients')
@@ -54,116 +124,83 @@ async function main() {
     process.exit(1)
   }
 
-  if (!collections.some((c) => c.name === 'email_campaigns')) {
-    const body = {
-      name: 'email_campaigns',
-      type: 'base',
-      listRule: '',
-      viewRule: '',
-      createRule: '',
-      updateRule: '',
-      deleteRule: '',
-      schema: [
-        { name: 'name', type: 'text', required: true, options: { min: 1, max: 200 } },
-        { name: 'subject', type: 'text', required: true, options: { min: 1, max: 500 } },
-        { name: 'body_html', type: 'text', required: true, options: { min: 1, max: 200000 } },
-        {
-          name: 'status',
-          type: 'select',
-          required: true,
-          options: { maxSelect: 1, values: ['draft', 'scheduled', 'sending', 'sent'] },
-        },
-        { name: 'send_at', type: 'text', required: false, options: { min: 0, max: 40 } },
-        { name: 'sent_at', type: 'text', required: false, options: { min: 0, max: 40 } },
-        {
-          name: 'created_by',
-          type: 'relation',
-          required: true,
-          options: {
-            collectionId: usersCol.id,
-            maxSelect: 1,
-            cascadeDelete: false,
-            displayFields: ['email', 'name'],
-          },
-        },
-      ],
-      indexes: [
-        'CREATE INDEX idx_email_campaigns_created_by ON email_campaigns (created_by)',
-        'CREATE INDEX idx_email_campaigns_status_send ON email_campaigns (status, send_at)',
-      ],
-    }
-    const res = await fetch(`${PB_URL}/api/collections`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: token },
-      body: JSON.stringify(body),
-    })
-    if (!res.ok) throw new Error(await res.text())
-    console.log('Created collection: email_campaigns')
-  } else {
-    console.log('email_campaigns already exists.')
+  await ensureCollection(token, {
+    name: 'email_campaigns',
+    type: 'base',
+    listRule: '',
+    viewRule: '',
+    createRule: '',
+    updateRule: '',
+    deleteRule: '',
+    schema: [
+      { name: 'name', type: 'text', required: true, options: { min: 1, max: 200 } },
+      { name: 'subject', type: 'text', required: true, options: { min: 1, max: 500 } },
+      { name: 'body_html', type: 'text', required: true, options: { min: 1, max: 200000 } },
+      {
+        name: 'status',
+        type: 'select',
+        required: true,
+        options: { maxSelect: 1, values: ['draft', 'scheduled', 'sending', 'sent'] },
+      },
+      { name: 'send_at', type: 'text', required: false, options: { min: 0, max: 40 } },
+      { name: 'sent_at', type: 'text', required: false, options: { min: 0, max: 40 } },
+      {
+        name: 'created_by',
+        type: 'relation',
+        required: true,
+        options: { collectionId: usersCol.id, maxSelect: 1, cascadeDelete: false },
+      },
+    ],
+    indexes: [
+      'CREATE INDEX idx_email_campaigns_created_by ON email_campaigns (created_by)',
+      'CREATE INDEX idx_email_campaigns_status_send ON email_campaigns (status, send_at)',
+    ],
+  })
+
+  collections = await listCollections(token)
+  const campaignsCol = collections.find((c) => c.name === 'email_campaigns')
+  if (!campaignsCol) {
+    console.error('email_campaigns missing after create attempt.')
+    process.exit(1)
   }
 
-  const listRes2 = await fetch(`${PB_URL}/api/collections?perPage=200`, { headers: { Authorization: token } })
-  const raw2 = await listRes2.json()
-  const collections2 = Array.isArray(raw2) ? raw2 : raw2.items || []
-  const campaignsCol = collections2.find((c) => c.name === 'email_campaigns')
+  await ensureCollection(token, {
+    name: 'email_recipients',
+    type: 'base',
+    listRule: '',
+    viewRule: '',
+    createRule: '',
+    updateRule: '',
+    deleteRule: '',
+    schema: [
+      {
+        name: 'campaign',
+        type: 'relation',
+        required: true,
+        options: { collectionId: campaignsCol.id, maxSelect: 1, cascadeDelete: true },
+      },
+      {
+        name: 'contact',
+        type: 'relation',
+        required: true,
+        options: { collectionId: crmCol.id, maxSelect: 1, cascadeDelete: false },
+      },
+      { name: 'email', type: 'text', required: true, options: { min: 3, max: 320 } },
+      {
+        name: 'status',
+        type: 'select',
+        required: true,
+        options: { maxSelect: 1, values: ['pending', 'sent', 'failed'] },
+      },
+      { name: 'sent_at', type: 'text', required: false, options: { min: 0, max: 40 } },
+    ],
+    indexes: [
+      'CREATE INDEX idx_email_recipients_campaign ON email_recipients (campaign)',
+      'CREATE INDEX idx_email_recipients_campaign_status ON email_recipients (campaign, status)',
+    ],
+  })
 
-  if (!collections2.some((c) => c.name === 'email_recipients')) {
-    const body = {
-      name: 'email_recipients',
-      type: 'base',
-      listRule: '',
-      viewRule: '',
-      createRule: '',
-      updateRule: '',
-      deleteRule: '',
-      schema: [
-        {
-          name: 'campaign',
-          type: 'relation',
-          required: true,
-          options: {
-            collectionId: campaignsCol.id,
-            maxSelect: 1,
-            cascadeDelete: true,
-            displayFields: ['name', 'subject'],
-          },
-        },
-        {
-          name: 'contact',
-          type: 'relation',
-          required: true,
-          options: {
-            collectionId: crmCol.id,
-            maxSelect: 1,
-            cascadeDelete: false,
-            displayFields: ['name', 'email'],
-          },
-        },
-        { name: 'email', type: 'text', required: true, options: { min: 3, max: 320 } },
-        {
-          name: 'status',
-          type: 'select',
-          required: true,
-          options: { maxSelect: 1, values: ['pending', 'sent', 'failed'] },
-        },
-        { name: 'sent_at', type: 'text', required: false, options: { min: 0, max: 40 } },
-      ],
-      indexes: [
-        'CREATE INDEX idx_email_recipients_campaign ON email_recipients (campaign)',
-        'CREATE INDEX idx_email_recipients_campaign_status ON email_recipients (campaign, status)',
-      ],
-    }
-    const res = await fetch(`${PB_URL}/api/collections`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: token },
-      body: JSON.stringify(body),
-    })
-    if (!res.ok) throw new Error(await res.text())
-    console.log('Created collection: email_recipients')
-  } else {
-    console.log('email_recipients already exists.')
-  }
+  console.log('Done.')
 }
 
 main().catch((e) => {

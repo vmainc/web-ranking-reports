@@ -5,6 +5,7 @@ import {
   loadMarketingSuppressedEmailSet,
   normalizeMarketingEmail,
 } from '~/server/utils/marketingEmailSuppression'
+import { escPbFilterId } from '~/server/utils/workspace'
 
 export type RecipientResolutionMode = 'all' | 'site' | 'tag'
 
@@ -16,9 +17,10 @@ export async function resolveCampaignRecipients(
   workspaceOwnerId: string,
   opts: { mode: RecipientResolutionMode; siteId?: string; tag?: string },
 ): Promise<CrmClient[]> {
-  let filter = `user = "${workspaceOwnerId}" && email != null && email != ""`
+  const ownerEsc = escPbFilterId(workspaceOwnerId)
+  let filter = `user = "${ownerEsc}" && email != null && email != ""`
   if (opts.mode === 'site' && opts.siteId) {
-    filter += ` && site = "${opts.siteId}"`
+    filter += ` && site = "${escPbFilterId(opts.siteId)}"`
   }
 
   const rows = await pb.collection('crm_clients').getFullList<CrmClient>({ filter, batch: 500 })
