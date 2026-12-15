@@ -9,6 +9,8 @@ export async function sendProposalLinkToClientEmail(
     clientName: string
     proposalTitle: string
     publicUrl: string
+    /** Internal preview: same template, sent only to the agency user. */
+    isTest?: boolean
   },
 ): Promise<void> {
   const { ownerId, toEmail, proposalTitle, publicUrl, clientName } = opts
@@ -32,6 +34,11 @@ export async function sendProposalLinkToClientEmail(
     (typeof owner?.name === 'string' && owner.name.trim()) ||
     (typeof owner?.email === 'string' ? owner.email.split('@')[0] : 'Our team')
 
+  const clientLabel = clientName.trim() || 'there'
+  const testBanner = opts.isTest
+    ? `<div style="margin:0 0 16px;padding:12px 16px;border-radius:8px;background:#fef3c7;border:1px solid #fcd34d;font-size:14px;line-height:1.5;color:#92400e;"><strong>Internal test only.</strong> This message was sent to you so you can preview the client email. It was <strong>not</strong> sent to ${clientLabel.replace(/</g, '')}.</div>`
+    : undefined
+
   await sendTransactionalEmail(
     pb,
     'proposal_sent_to_client',
@@ -40,10 +47,15 @@ export async function sendProposalLinkToClientEmail(
       APP_NAME: appName,
       APP_URL: appUrl,
       AGENCY_NAME: agencyName,
-      CLIENT_NAME: clientName.trim() || 'there',
+      CLIENT_NAME: clientLabel,
       PROPOSAL_TITLE: proposalTitle || 'Your proposal',
       PROPOSAL_URL: publicUrl,
     },
-    { agencyOwnerId: ownerId, replyTo: typeof owner?.email === 'string' ? owner.email : undefined },
+    {
+      agencyOwnerId: ownerId,
+      replyTo: typeof owner?.email === 'string' ? owner.email : undefined,
+      subjectPrefix: opts.isTest ? '[Test] ' : undefined,
+      htmlBanner: testBanner,
+    },
   )
 }

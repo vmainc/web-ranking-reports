@@ -59,6 +59,6 @@ docker run --rm \
   -v "$(pwd):/repo" \
   -w /repo/apps/web \
   node:22-alpine \
-  sh -c "node scripts/add-email-campaigns-collections.mjs && node scripts/add-marketing-unsubscribe-collections.mjs"
+  sh -c "node scripts/add-email-campaigns-collections.mjs && node scripts/add-marketing-unsubscribe-collections.mjs && node scripts/add-email-marketing-assets-collection.mjs"
 
 echo "Done. Try Save draft on Email → Create campaign."

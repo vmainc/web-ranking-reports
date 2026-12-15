@@ -160,6 +160,8 @@ export default defineNuxtConfig({
     metaOauthRedirectUri: process.env.META_OAUTH_REDIRECT_URI || process.env.NUXT_META_OAUTH_REDIRECT_URI || '',
     metaGraphApiVersion: process.env.META_GRAPH_API_VERSION || process.env.NUXT_META_GRAPH_API_VERSION || '',
     metaLoginConfigId: process.env.META_LOGIN_CONFIG_ID || process.env.NUXT_META_LOGIN_CONFIG_ID || '',
+    /** Optional — email marketing AI image generation (DALL·E). */
+    openaiApiKey: process.env.OPENAI_API_KEY || process.env.NUXT_OPENAI_API_KEY || '',
   },
   app: {
     head: {

@@ -1,7 +1,15 @@
 <template>
-  <form class="space-y-6" @submit.prevent="onSubmit('draft')">
+  <form class="space-y-6" @submit.prevent="onFormDraft">
     <div
-      v-if="setupBlockedMessage"
+      v-if="readOnly"
+      class="rounded-lg border border-surface-200 bg-surface-50 px-4 py-3 text-sm text-surface-800"
+      role="status"
+    >
+      This campaign can no longer be edited (status: {{ campaignStatus }}). You can still use it as a template from the campaigns list.
+    </div>
+
+    <div
+      v-if="setupBlockedMessage && !readOnly"
       class="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950"
       role="alert"
     >
@@ -34,8 +42,9 @@
         v-model="name"
         type="text"
         required
-        class="mt-1 w-full rounded-lg border border-surface-300 px-3 py-2 text-sm"
+        class="mt-1 w-full rounded-lg border border-surface-300 px-3 py-2 text-sm disabled:bg-surface-100 disabled:text-surface-600"
         placeholder="Spring check-in"
+        :disabled="readOnly"
       />
     </div>
     <div>
@@ -44,8 +53,9 @@
         v-model="subject"
         type="text"
         required
-        class="mt-1 w-full rounded-lg border border-surface-300 px-3 py-2 text-sm"
+        class="mt-1 w-full rounded-lg border border-surface-300 px-3 py-2 text-sm disabled:bg-surface-100 disabled:text-surface-600"
         placeholder="A quick update from us"
+        :disabled="readOnly"
       />
     </div>
     <div>
@@ -56,12 +66,15 @@
         <code class="rounded bg-surface-100 px-1">{{ mergeTagEmail }}</code>
       </p>
       <textarea
+        ref="bodyHtmlTextarea"
         v-model="bodyHtml"
         required
         rows="12"
-        class="mt-2 w-full rounded-lg border border-surface-300 px-3 py-2 font-mono text-sm"
+        class="mt-2 w-full rounded-lg border border-surface-300 px-3 py-2 font-mono text-sm disabled:bg-surface-100 disabled:text-surface-600"
         :placeholder="bodyPlaceholder"
+        :disabled="readOnly"
       />
+      <EmailMarketingAssetLibrary v-if="!readOnly" class="mt-3" @insert="insertAssetHtml" />
       <p v-if="campaignFooterPreview" class="mt-2 text-xs text-surface-500">
         On send, your
         <NuxtLink to="/agency?tab=email" class="font-medium text-primary-600 hover:underline">agency campaign footer</NuxtLink>
@@ -152,13 +165,13 @@
       </p>
     </div>
 
-    <div class="flex flex-wrap gap-3">
+    <div v-if="!readOnly" class="flex flex-wrap gap-3">
       <button
         type="submit"
         :disabled="busy"
         class="rounded-lg border border-surface-300 bg-white px-4 py-2 text-sm font-semibold text-surface-800 hover:bg-surface-50 disabled:opacity-50"
       >
-        Save draft
+        {{ campaignId ? 'Save changes' : 'Save draft' }}
       </button>
       <button
         type="button"
@@ -204,6 +217,9 @@ import { getApiErrorMessage } from '~/utils/apiError'
 const props = defineProps<{
   sites: Site[]
   initialTemplateId?: string
+  campaignId?: string
+  campaignStatus?: 'draft' | 'scheduled' | 'sending' | 'sent'
+  initialScheduleAt?: string | null
   initialDraft?: {
     name?: string
     subject?: string
@@ -214,7 +230,12 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   created: []
+  saved: []
 }>()
+
+const readOnly = computed(
+  () => props.campaignStatus === 'sending' || props.campaignStatus === 'sent',
+)
 
 const name = ref(props.initialDraft?.name ?? '')
 const subject = ref(props.initialDraft?.subject ?? '')
@@ -240,6 +261,8 @@ const testPreviewEmail = ref('')
 const testBusy = ref(false)
 const testMessage = ref('')
 const testOk = ref(false)
+
+const bodyHtmlTextarea = ref<HTMLTextAreaElement | null>(null)
 
 const bodyPlaceholder = '<p>Hi {{first_name}},</p>'
 const mergeTagFirstName = '{{first_name}}'
@@ -307,6 +330,12 @@ watch([recipientMode, siteId, tag], () => scheduleAudiencePreview(), { immediate
 const setupBlockedMessage = ref('')
 
 onMounted(() => {
+  const sched = props.initialScheduleAt?.trim()
+  if (sched && props.campaignStatus === 'scheduled') {
+    const local = isoToDatetimeLocal(sched)
+    if (local) sendAtLocal.value = local
+  }
+
   void $fetch<{ ready?: boolean; setupMessage?: string | null }>('/api/email-campaigns/setup-status', {
     headers: authHeaders(),
   })
@@ -388,6 +417,13 @@ function localToIso(local: string): string | null {
   return d.toISOString()
 }
 
+function isoToDatetimeLocal(iso: string): string | null {
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return null
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
+
 function openSchedule() {
   scheduleOpen.value = true
   if (!sendAtLocal.value) {
@@ -399,7 +435,34 @@ function openSchedule() {
   }
 }
 
+function insertAssetHtml(html: string) {
+  const el = bodyHtmlTextarea.value
+  const snippet = html.trim()
+  if (!snippet) return
+  if (el && typeof el.selectionStart === 'number') {
+    const start = el.selectionStart
+    const end = el.selectionEnd
+    const before = bodyHtml.value.slice(0, start)
+    const after = bodyHtml.value.slice(end)
+    const glue = before.endsWith('\n') || !before ? '' : '\n'
+    bodyHtml.value = `${before}${glue}${snippet}\n${after}`
+    nextTick(() => {
+      el.focus()
+      const pos = before.length + glue.length + snippet.length + 1
+      el.setSelectionRange(pos, pos)
+    })
+    return
+  }
+  bodyHtml.value = bodyHtml.value.trimEnd() ? `${bodyHtml.value.trimEnd()}\n${snippet}\n` : `${snippet}\n`
+}
+
+function onFormDraft() {
+  if (readOnly.value) return
+  void onSubmit('draft')
+}
+
 async function onSubmit(action: 'draft' | 'send_now' | 'schedule') {
+  if (readOnly.value) return
   error.value = ''
   if (recipientMode.value === 'site' && !siteId.value) {
     error.value = 'Choose a site for the filtered audience.'
@@ -423,22 +486,33 @@ async function onSubmit(action: 'draft' | 'send_now' | 'schedule') {
   }
   busy.value = true
   try {
-    await $fetch('/api/email-campaigns', {
-      method: 'POST',
-      headers: authHeaders(),
-      body: {
-        name: name.value,
-        subject: subject.value,
-        bodyHtml: bodyHtml.value,
-        recipientMode: recipientMode.value,
-        siteId: recipientMode.value === 'site' ? siteId.value : undefined,
-        tag: recipientMode.value === 'tag' ? tag.value.trim() : undefined,
-        action,
-        sendAt,
-      },
-    })
-    scheduleOpen.value = false
-    emit('created')
+    const payload = {
+      name: name.value,
+      subject: subject.value,
+      bodyHtml: bodyHtml.value,
+      recipientMode: recipientMode.value,
+      siteId: recipientMode.value === 'site' ? siteId.value : undefined,
+      tag: recipientMode.value === 'tag' ? tag.value.trim() : undefined,
+      action,
+      sendAt,
+    }
+    if (props.campaignId) {
+      await $fetch(`/api/email-campaigns/${encodeURIComponent(props.campaignId)}`, {
+        method: 'PATCH',
+        headers: authHeaders(),
+        body: payload,
+      })
+      scheduleOpen.value = false
+      emit('saved')
+    } else {
+      await $fetch('/api/email-campaigns', {
+        method: 'POST',
+        headers: authHeaders(),
+        body: payload,
+      })
+      scheduleOpen.value = false
+      emit('created')
+    }
   } catch (e: unknown) {
     error.value = getApiErrorMessage(e) || 'Could not save campaign'
   } finally {

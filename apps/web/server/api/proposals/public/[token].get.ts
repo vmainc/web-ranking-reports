@@ -8,6 +8,7 @@ import {
   PUBLIC_VIEWABLE_STATUSES,
   toPublicProposalDto,
 } from '~/server/utils/proposals'
+import { applyPublicProposalLogoUrl } from '~/server/utils/proposalAgencyLogo'
 import type { ProposalStatus } from '~/types'
 
 export default defineEventHandler(async (event) => {
@@ -38,6 +39,17 @@ export default defineEventHandler(async (event) => {
   if (ownerId && isProposalBrandingIncomplete((proposal as { branding_json?: unknown }).branding_json)) {
     ;(proposal as { branding_json?: unknown }).branding_json = await loadFrozenBranding(pb, ownerId)
   }
+
+  const config = useRuntimeConfig()
+  const appUrl = String(config.public?.appUrl || config.appUrl || 'http://localhost:3000')
+  const brandingBase =
+    ((proposal as { branding_json?: Record<string, unknown> }).branding_json as Record<string, unknown>) || {}
+  ;(proposal as { branding_json?: unknown }).branding_json = await applyPublicProposalLogoUrl(
+    pb,
+    brandingBase,
+    appUrl,
+    token,
+  )
 
   const items = await listProposalItems(pb, proposal.id)
   try {

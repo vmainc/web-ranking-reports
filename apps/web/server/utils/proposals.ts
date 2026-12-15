@@ -262,25 +262,12 @@ export async function loadFrozenBranding(pb: PocketBase, ownerId: string) {
     }
   }
 
-  let logoUrl: string | null = null
-  try {
-    const agencyRows = await pb.collection('agency').getFullList<{ id: string; logo?: string | string[] }>({
-      limit: 1,
-    })
-    const logo = agencyRows[0]?.logo
-    const filename = Array.isArray(logo) ? String(logo[0] || '') : typeof logo === 'string' ? logo : ''
-    if (filename && agencyRows[0]?.id) {
-      logoUrl = pb.files.getUrl(agencyRows[0], filename)
-    }
-  } catch {
-    logoUrl = null
-  }
-
+  // Logo is served at /api/proposals/public/:token/logo when the proposal is viewed (avoids private PB file URLs).
   return {
     name: typeof value.name === 'string' ? value.name.trim() : '',
     address: typeof value.address === 'string' ? value.address.trim() : '',
     phone: typeof value.phone === 'string' ? value.phone.trim() : '',
-    logo_url: logoUrl,
+    logo_url: null,
     colors: {
       primary: normalizeHex(value.primary) || DEFAULT_BRANDING.primary,
       accent: normalizeHex(value.accent) || DEFAULT_BRANDING.accent,

@@ -10,6 +10,18 @@ export type SendTransactionalEmailOptions = {
   agencyOwnerId?: string
   fromName?: string
   replyTo?: string
+  /** Prepended to the template subject after placeholders are applied (e.g. "[Test] "). */
+  subjectPrefix?: string
+  /** HTML injected immediately after the opening &lt;body&gt; tag (internal test banners, etc.). */
+  htmlBanner?: string
+}
+
+function prependHtmlAfterBodyOpen(html: string, snippet: string): string {
+  if (!snippet.trim()) return html
+  if (/<body[^>]*>/i.test(html)) {
+    return html.replace(/<body([^>]*)>/i, `<body$1>${snippet}`)
+  }
+  return `${snippet}${html}`
 }
 
 function htmlToPlainText(html: string): string {
@@ -25,7 +37,9 @@ export async function sendTransactionalEmail(
 ): Promise<void> {
   const tpl = await loadTransactionalTemplate(pb, templateId)
   const { subject, body } = applyEmailPlaceholders(tpl, vars)
-  const text = htmlToPlainText(body)
+  const html = prependHtmlAfterBodyOpen(body, opts?.htmlBanner ?? '')
+  const finalSubject = opts?.subjectPrefix ? `${opts.subjectPrefix}${subject}` : subject
+  const text = htmlToPlainText(html)
 
   const agencyOwnerId = opts?.agencyOwnerId?.trim()
   if (agencyOwnerId) {
@@ -33,8 +47,8 @@ export async function sendTransactionalEmail(
       await sendReportViaAgencyProvider(pb, {
         agencyOwnerId,
         to,
-        subject,
-        html: body,
+        subject: finalSubject,
+        html,
         text,
         fromName: opts?.fromName,
         replyTo: opts?.replyTo,
@@ -52,8 +66,8 @@ export async function sendTransactionalEmail(
 
   await sendHtmlEmail({
     to,
-    subject,
-    html: body,
+    subject: finalSubject,
+    html,
     text,
     fromName: opts?.fromName,
     replyTo: opts?.replyTo,

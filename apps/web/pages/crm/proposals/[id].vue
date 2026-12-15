@@ -17,15 +17,6 @@
       </div>
       <div class="flex flex-wrap gap-2">
         <button
-          v-if="proposal?.status === 'draft' && presentationDeck"
-          type="button"
-          class="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-500 disabled:opacity-60"
-          :disabled="sending || assistPending"
-          @click="approveAndSend"
-        >
-          {{ sending ? 'Publishing…' : 'Publish' }}
-        </button>
-        <button
           v-if="canEditContent && presentationDeck"
           type="button"
           class="rounded-lg border border-surface-300 px-3 py-2 text-sm font-medium hover:bg-surface-50"
@@ -240,7 +231,7 @@
             <div>
               <h2 class="text-lg font-semibold text-surface-900">Finished proposal</h2>
               <p class="mt-1 text-sm text-surface-600">
-                Edit content above, then preview below. Publish when you&apos;re ready to email the client link.
+                Edit content, preview the link below, then send yourself a test email before you publish to the client.
               </p>
             </div>
             <p v-if="itemRows.length" class="text-sm font-semibold text-surface-900">
@@ -271,6 +262,66 @@
             </div>
           </div>
           <p v-else class="text-sm text-amber-800">Generating preview link… save again or click Regenerate if this stays empty.</p>
+
+          <div
+            v-if="proposal?.status === 'draft' && presentationDeck"
+            class="rounded-xl border border-amber-200 bg-amber-50/60 p-4 sm:p-5 space-y-4"
+          >
+            <div>
+              <h3 class="text-sm font-semibold text-surface-900">Review before the client sees it</h3>
+              <p class="mt-1 text-sm text-surface-600">
+                Send yourself the <span class="font-medium">same email</span> the client would get (subject, body, and proposal link).
+                Publishing makes the link live on their CRM timeline — emailing them is optional and off by default.
+              </p>
+            </div>
+            <div class="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
+              <div>
+                <label class="block text-sm font-medium text-surface-700">Test email to</label>
+                <input
+                  v-model="testSendTo"
+                  type="email"
+                  class="mt-1 w-full rounded-lg border border-surface-300 bg-white px-3 py-2 text-sm"
+                  placeholder="you@example.com"
+                />
+              </div>
+              <button
+                type="button"
+                class="rounded-lg border border-surface-300 bg-white px-4 py-2 text-sm font-semibold text-surface-800 hover:bg-surface-50 disabled:opacity-50"
+                :disabled="testSendBusy || savingEdits"
+                @click="sendTestProposalEmail"
+              >
+                {{ testSendBusy ? 'Sending…' : 'Email test to me' }}
+              </button>
+            </div>
+            <p v-if="testSendMessage" class="text-sm" :class="testSendOk ? 'text-emerald-800' : 'text-red-700'">{{ testSendMessage }}</p>
+
+            <div class="border-t border-amber-200/80 pt-4 space-y-3">
+              <label class="flex cursor-pointer items-start gap-2 text-sm text-surface-800">
+                <input
+                  v-model="emailClientOnPublish"
+                  type="checkbox"
+                  class="mt-0.5 text-primary-600"
+                  :disabled="!clientContactEmail"
+                />
+                <span>
+                  Also email the proposal link to
+                  <strong v-if="clientContactEmail">{{ clientContactEmail }}</strong>
+                  <span v-else class="text-amber-900">the contact (add an email on their CRM profile first)</span>
+                </span>
+              </label>
+              <div class="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  class="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-500 disabled:opacity-60"
+                  :disabled="sending || savingEdits || testSendBusy"
+                  @click="publishProposal"
+                >
+                  {{ sending ? 'Publishing…' : emailClientOnPublish ? 'Publish and email client' : 'Publish (no email)' }}
+                </button>
+              </div>
+              <p v-if="metaError" class="text-sm text-red-600">{{ metaError }}</p>
+            </div>
+          </div>
 
           <ProposalContentEditor
             v-if="canEditContent && presentationDeck"
@@ -321,6 +372,27 @@
         <section v-if="proposal.status !== 'draft'" class="rounded-xl border border-surface-200 bg-white p-5 space-y-3">
           <h2 class="text-sm font-semibold uppercase tracking-wide text-surface-500">Published</h2>
           <p class="text-sm text-surface-600">Clients can open the link, download PDF, and accept or decline.</p>
+          <div v-if="['sent', 'viewed'].includes(proposal.status)" class="flex flex-wrap gap-2 pt-1">
+            <button
+              type="button"
+              class="rounded-lg border border-surface-300 px-3 py-2 text-sm font-medium hover:bg-surface-50 disabled:opacity-50"
+              :disabled="sending || !clientContactEmail"
+              @click="resendProposalEmail"
+            >
+              {{ sending ? 'Sending…' : 'Email client again' }}
+            </button>
+            <button
+              type="button"
+              class="rounded-lg border border-surface-300 px-3 py-2 text-sm font-medium hover:bg-surface-50 disabled:opacity-50"
+              :disabled="testSendBusy"
+              @click="sendTestProposalEmail"
+            >
+              {{ testSendBusy ? 'Sending…' : 'Email test to me' }}
+            </button>
+          </div>
+          <p v-if="!clientContactEmail && ['sent', 'viewed'].includes(proposal.status)" class="text-xs text-surface-500">
+            Add an email on the CRM contact to send automatically.
+          </p>
           <p v-if="metaError" class="text-sm text-red-600">{{ metaError }}</p>
         </section>
 
@@ -460,6 +532,11 @@ const loadError = ref('')
 const saving = ref(false)
 const savingItems = ref(false)
 const sending = ref(false)
+const testSendBusy = ref(false)
+const testSendMessage = ref('')
+const testSendOk = ref(false)
+const testSendTo = ref('')
+const emailClientOnPublish = ref(false)
 const freezing = ref(false)
 const deleting = ref(false)
 const pdfPending = ref(false)
@@ -555,6 +632,10 @@ const previewColors = computed(() => ({
 const clientDisplayName = computed(
   () => proposal.value?.expand?.client?.company || proposal.value?.expand?.client?.name || '',
 )
+const clientContactEmail = computed(() => {
+  const email = proposal.value?.expand?.client?.email
+  return typeof email === 'string' ? email.trim() : ''
+})
 const clientLocation = computed(() => {
   const c = proposal.value?.expand?.client
   if (!c) return ''
@@ -676,18 +757,76 @@ async function saveProposalEdits() {
   }
 }
 
-async function approveAndSend() {
-  if (!proposal.value || !presentationDeck.value) return
-  if (!import.meta.client) return
-  if (
+async function sendTestProposalEmail() {
+  if (!proposal.value || !import.meta.client) return
+  testSendMessage.value = ''
+  testSendOk.value = false
+  metaError.value = ''
+  testSendBusy.value = true
+  try {
+    await saveProposalEdits()
+    if (editsError.value) throw new Error(editsError.value)
+    const data = await $fetch<{ ok: boolean; to: string; public_url: string }>(
+      `/api/crm/proposals/${id.value}/test-send`,
+      {
+        method: 'POST',
+        headers: authHeaders(),
+        body: { to: testSendTo.value.trim() || undefined },
+      },
+    )
+    testSendOk.value = true
+    testSendMessage.value = `Test email sent to ${data.to}. Check your inbox — subject starts with [Test].`
+    if (data.public_url) publicUrl.value = data.public_url
+  } catch (e: unknown) {
+    const err = e as { data?: { message?: string }; message?: string }
+    testSendMessage.value = err?.data?.message ?? err?.message ?? 'Test email failed.'
+  } finally {
+    testSendBusy.value = false
+  }
+}
+
+async function publishProposal() {
+  if (!proposal.value || !presentationDeck.value || !import.meta.client) return
+  metaError.value = ''
+
+  if (emailClientOnPublish.value) {
+    if (!clientContactEmail.value) {
+      metaError.value = 'This contact has no email on file. Uncheck “Also email” or add an email on their CRM profile.'
+      return
+    }
+    if (
+      !window.confirm(
+        `Publish and email ${clientContactEmail.value}?\n\nThe proposal link goes live for accept/decline. This sends the real client email — not a test.`,
+      )
+    ) {
+      return
+    }
+  } else if (
     !window.confirm(
-      'Publish this proposal? We’ll email the link to the contact (if they have an email), log it on their CRM timeline, and turn the link live for accept/decline and PDF.',
+      'Publish this proposal?\n\nThe client link goes live and is logged on their CRM timeline. No email will be sent unless you check “Also email” above.',
     )
   ) {
     return
   }
+
   await saveProposalEdits()
-  await sendProposal()
+  if (editsError.value) {
+    metaError.value = editsError.value
+    return
+  }
+  await sendProposal(emailClientOnPublish.value)
+}
+
+async function resendProposalEmail() {
+  if (!proposal.value || !import.meta.client || !clientContactEmail.value) return
+  if (
+    !window.confirm(
+      `Send the proposal email again to ${clientContactEmail.value}? This is the real client message, not a test.`,
+    )
+  ) {
+    return
+  }
+  await sendProposal(true)
 }
 
 const previewPublicProposal = computed((): PublicProposalDto | null => {
@@ -695,10 +834,15 @@ const previewPublicProposal = computed((): PublicProposalDto | null => {
   if (!presentationDeck.value && !itemRows.value.length) return null
   const frozen = proposal.value.branding_json as PublicProposalDto['branding_json'] | null | undefined
   const hasFrozen = frozen && typeof frozen === 'object' && Object.keys(frozen).length > 0
+  const publicToken = proposal.value.public_token?.trim()
+  const tokenLogo = publicToken
+    ? `${appOrigin()}/api/proposals/public/${encodeURIComponent(publicToken)}/logo`
+    : null
   const liveLogo =
-    agencyLogoImgSrc.value && !agencyLogoImgSrc.value.startsWith('/api/agency/logo')
+    tokenLogo ||
+    (agencyLogoImgSrc.value && !agencyLogoImgSrc.value.startsWith('/api/agency/logo')
       ? agencyLogoImgSrc.value
-      : previewBranding.value.logo_url ?? agencyLogoImgSrc.value ?? null
+      : previewBranding.value.logo_url ?? agencyLogoImgSrc.value ?? null)
   const branding = hasFrozen
     ? {
         ...frozen,
@@ -879,6 +1023,12 @@ async function load() {
       headers: authHeaders(),
     })
     hydrate(data.proposal, data.items || [])
+    if (!testSendTo.value.trim()) {
+      const pb = usePocketbase()
+      const model = pb.authStore.model as { email?: string } | null
+      const email = typeof model?.email === 'string' ? model.email.trim() : ''
+      if (email) testSendTo.value = email
+    }
     if (!presentationDeck.value && !hasSetupInputs.value) {
       showSetupEditor.value = true
     }
@@ -1154,7 +1304,7 @@ async function newVersion() {
   }
 }
 
-async function sendProposal() {
+async function sendProposal(sendEmail = false) {
   if (!proposal.value) return
   sending.value = true
   metaError.value = ''
@@ -1167,16 +1317,20 @@ async function sendProposal() {
     }>(`/api/crm/proposals/${id.value}/send`, {
       method: 'POST',
       headers: authHeaders(),
-      body: { send_email: true },
+      body: { send_email: sendEmail },
     })
     proposal.value = { ...proposal.value, ...data.proposal, public_token: data.public_token }
     publicUrl.value = data.public_url || `${appOrigin()}/p/${data.public_token}`
     if (data.delivery?.emailSent) {
       assistMessage.value = 'Published and emailed to the contact — link is on their CRM timeline.'
-    } else if (data.delivery?.emailSkippedReason === 'no client email on file') {
+    } else if (sendEmail && data.delivery?.emailSkippedReason === 'no client email on file') {
       assistMessage.value = 'Published — add an email on the contact to send automatically; link is on their timeline.'
+    } else if (sendEmail) {
+      assistMessage.value = 'Published — client link is on the contact timeline. (Email may have failed; check Agency → Email Sending.)'
+    } else if (!sendEmail) {
+      assistMessage.value = 'Published — link is live on the CRM timeline. No email was sent.'
     } else {
-      assistMessage.value = 'Published — client link is on the contact timeline.'
+      assistMessage.value = 'Updated on the contact timeline.'
     }
     if (import.meta.client && publicUrl.value) {
       try {

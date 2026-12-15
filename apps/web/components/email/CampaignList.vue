@@ -23,12 +23,30 @@
           <td class="px-4 py-3 text-right tabular-nums text-surface-700">{{ c.recipientCount }}</td>
           <td class="px-4 py-3 text-surface-600">{{ sentLabel(c) }}</td>
           <td class="px-4 py-3 text-right">
-            <NuxtLink
-              :to="`/email/create?from=${encodeURIComponent(c.id)}`"
-              class="text-xs font-semibold text-primary-600 hover:underline"
-            >
-              Use as template
-            </NuxtLink>
+            <div class="flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
+              <NuxtLink
+                v-if="canEdit(c)"
+                :to="`/email/${encodeURIComponent(c.id)}/edit`"
+                class="text-xs font-semibold text-primary-600 hover:underline"
+              >
+                Edit
+              </NuxtLink>
+              <button
+                v-if="canDelete(c)"
+                type="button"
+                class="text-xs font-semibold text-red-600 hover:underline disabled:opacity-50"
+                :disabled="deletingId === c.id"
+                @click="confirmDelete(c)"
+              >
+                {{ deletingId === c.id ? 'Deleting…' : 'Delete' }}
+              </button>
+              <NuxtLink
+                :to="`/email/create?from=${encodeURIComponent(c.id)}`"
+                class="text-xs font-semibold text-surface-600 hover:underline"
+              >
+                Use as template
+              </NuxtLink>
+            </div>
           </td>
         </tr>
       </tbody>
@@ -38,11 +56,55 @@
 
 <script setup lang="ts">
 import type { EmailCampaignListItem } from '~/types'
+import { getApiErrorMessage } from '~/utils/apiError'
 
 defineProps<{
   campaigns: EmailCampaignListItem[]
   pending?: boolean
 }>()
+
+const emit = defineEmits<{
+  deleted: [id: string]
+}>()
+
+const pb = usePocketbase()
+const deletingId = ref<string | null>(null)
+const deleteError = ref('')
+
+function authHeaders(): Record<string, string> {
+  const token = pb.authStore.token
+  return token ? { Authorization: `Bearer ${token}` } : {}
+}
+
+function canEdit(c: EmailCampaignListItem): boolean {
+  return c.status === 'draft' || c.status === 'scheduled'
+}
+
+function canDelete(c: EmailCampaignListItem): boolean {
+  return c.status !== 'sending'
+}
+
+async function confirmDelete(c: EmailCampaignListItem) {
+  deleteError.value = ''
+  const ok = window.confirm(
+    `Delete “${c.name}”? This cannot be undone.${
+      c.recipientCount > 0 ? ` ${c.recipientCount} recipient row(s) will be removed.` : ''
+    }`,
+  )
+  if (!ok) return
+  deletingId.value = c.id
+  try {
+    await $fetch(`/api/email-campaigns/${encodeURIComponent(c.id)}`, {
+      method: 'DELETE',
+      headers: authHeaders(),
+    })
+    emit('deleted', c.id)
+  } catch (e: unknown) {
+    window.alert(getApiErrorMessage(e) || 'Could not delete campaign.')
+  } finally {
+    deletingId.value = null
+  }
+}
 
 function statusLabel(c: EmailCampaignListItem): string {
   if (c.status === 'scheduled' && c.send_at) {

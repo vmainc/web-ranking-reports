@@ -25,7 +25,7 @@
       {{ setupMessage }}
     </div>
 
-    <email-campaign-list :campaigns="campaigns" :pending="pending" />
+    <email-campaign-list :campaigns="campaigns" :pending="pending" @deleted="onDeleted" />
   </div>
 </template>
 
@@ -60,6 +60,10 @@ async function load() {
   } finally {
     pending.value = false
   }
+}
+
+function onDeleted(id: string) {
+  campaigns.value = campaigns.value.filter((c) => c.id !== id)
 }
 
 onMounted(() => load())

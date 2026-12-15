@@ -54,7 +54,7 @@ export default defineEventHandler(async (event) => {
       : newPublicToken()
 
   const body = (await readBody(event).catch(() => ({}))) as { send_email?: boolean }
-  const sendEmail = body.send_email !== false
+  const sendEmail = body.send_email === true
   const newlyPublished = status === 'draft'
   const sentAt = newlyPublished
     ? new Date().toISOString()
