@@ -1,6 +1,14 @@
 <template>
   <form class="space-y-6" @submit.prevent="onSubmit('draft')">
     <div
+      v-if="setupBlockedMessage"
+      class="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950"
+      role="alert"
+    >
+      {{ setupBlockedMessage }}
+    </div>
+
+    <div
       v-if="error"
       class="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"
       role="alert"
@@ -274,6 +282,13 @@ async function refreshAudiencePreview() {
     audiencePreviewCount.value = res.recipientCount
   } catch (e: unknown) {
     audiencePreviewCount.value = null
+    const fe = e as { status?: number; statusCode?: number }
+    const code = fe.status ?? fe.statusCode
+    if (code === 404) {
+      audiencePreviewError.value =
+        'This server build is missing the audience preview API. Run git pull and rebuild the web container, then hard-refresh.'
+      return
+    }
     audiencePreviewError.value = getApiErrorMessage(e) || 'Could not load audience size.'
   } finally {
     audiencePreviewLoading.value = false
@@ -289,7 +304,18 @@ function scheduleAudiencePreview() {
 
 watch([recipientMode, siteId, tag], () => scheduleAudiencePreview(), { immediate: true })
 
+const setupBlockedMessage = ref('')
+
 onMounted(() => {
+  void $fetch<{ ready?: boolean; setupMessage?: string | null }>('/api/email-campaigns/setup-status', {
+    headers: authHeaders(),
+  })
+    .then((res) => {
+      setupBlockedMessage.value = res.ready ? '' : res.setupMessage || ''
+    })
+    .catch(() => {
+      setupBlockedMessage.value = ''
+    })
   const model = pb.authStore.model as { name?: string; email?: string } | null
   if (!testTo.value.trim()) {
     const email = typeof model?.email === 'string' ? model.email.trim() : ''
