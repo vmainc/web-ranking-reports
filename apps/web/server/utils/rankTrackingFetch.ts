@@ -389,6 +389,7 @@ export async function runRankFetchForSite(
         os: ctx.os,
         includeSubdomains: ctx.includeSubdomains,
         useApiTargetFilter: false as const,
+        siteDisplayName: typeof siteRecord?.name === 'string' ? siteRecord.name : undefined,
       }
       let result = await fetchSerpRank(credentials, row.keyword, dom, fetchOpts)
       const allowSerpRetry = process.env.RANK_TRACKING_SERP_RETRY !== 'false'

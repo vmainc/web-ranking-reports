@@ -195,4 +195,45 @@ describe('parseSerpRankResponse', () => {
     expect(result.debug?.resolvedLocationCode).toBe(1015662)
     expect(result.position).toBe(5)
   })
+
+  it('uses local pack when organic rows lack the site host but pack title matches site name', () => {
+    const data = {
+      status_code: 20000,
+      tasks: [
+        {
+          status_code: 20000,
+          result: [
+            {
+              location_code: 1020414,
+              items: [
+                ...Array.from({ length: MIN_ORGANIC_FOR_CONFIDENT_ABSENCE }, (_, i) =>
+                  organic(i + 1, `https://google.com/goto?url=x${i}`, 'google.com'),
+                ),
+                {
+                  type: 'local_pack',
+                  rank_group: 1,
+                  rank_absolute: 2,
+                  title: 'Riley ABA & Autism Center',
+                  phone: '(816) 866-5662',
+                  domain: 'google.com',
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    }
+    const result = parseSerpRankResponse(
+      data as Parameters<typeof parseSerpRankResponse>[0],
+      makeArgs({
+        targetDomain: 'rileyaba.com',
+        normalizedHostname: 'rileyaba.com',
+        usedApiTargetFilter: false,
+        siteDisplayName: 'Riley Aba',
+      }),
+    )
+    expect(result.rankingStatus).toBe('ranked')
+    expect(result.position).toBe(1)
+    expect(result.serpType).toBe('local_pack')
+  })
 })
