@@ -269,10 +269,79 @@
         </button>
       </form>
 
-      <form class="mt-8 space-y-6 rounded-xl border border-surface-200 bg-white p-6 shadow-sm" @submit.prevent="saveClaude">
-        <h2 class="text-lg font-semibold text-surface-900">Claude (Site Audit)</h2>
+      <form class="mt-8 space-y-6 rounded-xl border border-surface-200 bg-white p-6 shadow-sm" @submit.prevent="saveOpenRouter">
+        <h2 class="text-lg font-semibold text-surface-900">OpenRouter (multi-model AI)</h2>
         <p class="text-sm text-surface-500">
-          Used for the <strong>Site Audit</strong> technical SEO report. Get an API key from
+          Route features to different models through
+          <a href="https://openrouter.ai/models" target="_blank" rel="noopener" class="text-primary-600 underline">OpenRouter</a>.
+          When <strong>enabled</strong>, the app prefers OpenRouter over direct Claude. Leave feature overrides blank to use the default model.
+        </p>
+        <label class="flex items-center gap-2 text-sm text-surface-800">
+          <input v-model="openRouterForm.enabled" type="checkbox" class="rounded text-primary-600" />
+          Enable OpenRouter routing
+        </label>
+        <div>
+          <label for="openrouter_api_key" class="mb-1 block text-sm font-medium text-surface-700">API key</label>
+          <input
+            id="openrouter_api_key"
+            v-model="openRouterForm.api_key"
+            type="password"
+            autocomplete="off"
+            class="w-full rounded-lg border border-surface-200 bg-white px-3 py-2 text-surface-900 shadow-sm ring-1 ring-transparent transition focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20"
+            :placeholder="openRouterForm.has_stored_key ? 'Leave blank to keep existing key' : 'sk-or-...'"
+          />
+          <p v-if="openRouterForm.has_stored_key && !openRouterForm.api_key" class="mt-1 text-xs text-surface-500">A key is already saved.</p>
+        </div>
+        <div>
+          <label for="openrouter_default_model" class="mb-1 block text-sm font-medium text-surface-700">Default model</label>
+          <input
+            id="openrouter_default_model"
+            v-model="openRouterForm.default_model"
+            type="text"
+            autocomplete="off"
+            class="w-full rounded-lg border border-surface-200 bg-white px-3 py-2 text-surface-900 shadow-sm ring-1 ring-transparent transition focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20"
+            placeholder="anthropic/claude-haiku-4.5"
+          />
+        </div>
+        <div class="space-y-3 rounded-lg border border-surface-200 bg-surface-50/80 p-4">
+          <p class="text-xs font-semibold uppercase tracking-wide text-surface-600">Per-feature overrides (optional)</p>
+          <div v-for="row in openRouterFeatureRows" :key="row.key" class="grid gap-1 sm:grid-cols-[11rem_1fr] sm:items-center">
+            <label :for="`or_model_${row.key}`" class="text-xs font-medium text-surface-700">{{ row.label }}</label>
+            <input
+              :id="`or_model_${row.key}`"
+              v-model="openRouterForm.models[row.key]"
+              type="text"
+              class="rounded-lg border border-surface-200 bg-white px-3 py-2 text-sm text-surface-900"
+              :placeholder="row.placeholder"
+            />
+          </div>
+        </div>
+        <p v-if="openRouterError" class="text-sm text-red-600">{{ openRouterError }}</p>
+        <p v-if="openRouterSuccess" class="text-sm text-green-600">{{ openRouterSuccess }}</p>
+        <p v-if="openRouterTestMessage" class="text-sm" :class="openRouterTestOk ? 'text-green-700' : 'text-red-600'">{{ openRouterTestMessage }}</p>
+        <div class="flex flex-wrap gap-2">
+          <button
+            type="submit"
+            :disabled="openRouterSaving"
+            class="rounded-lg bg-primary-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-primary-500 disabled:opacity-50"
+          >
+            {{ openRouterSaving ? 'Saving…' : 'Save OpenRouter' }}
+          </button>
+          <button
+            type="button"
+            :disabled="openRouterTesting"
+            class="rounded-lg border border-surface-300 bg-white px-4 py-2.5 text-sm font-semibold text-surface-800 hover:bg-surface-50 disabled:opacity-50"
+            @click="testOpenRouter"
+          >
+            {{ openRouterTesting ? 'Testing…' : 'Test routing' }}
+          </button>
+        </div>
+      </form>
+
+      <form class="mt-8 space-y-6 rounded-xl border border-surface-200 bg-white p-6 shadow-sm" @submit.prevent="saveClaude">
+        <h2 class="text-lg font-semibold text-surface-900">Claude (direct API)</h2>
+        <p class="text-sm text-surface-500">
+          Fallback when OpenRouter is off. Also used for features not yet on OpenRouter routing. Get a key from
           <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener" class="text-primary-600 underline">Anthropic Console</a>.
         </p>
         <div>
@@ -390,6 +459,41 @@ const whoisForm = ref({ api_key: '' })
 const dataforseoForm = ref({ login: '', password: '' })
 const accuweatherForm = ref({ api_key: '' })
 const claudeForm = ref({ api_key: '', model: '' })
+type OpenRouterFeatureKey = 'general' | 'site_audit' | 'email_marketing' | 'proposals' | 'content' | 'seo_research'
+const openRouterForm = ref<{
+  api_key: string
+  enabled: boolean
+  default_model: string
+  has_stored_key: boolean
+  models: Record<OpenRouterFeatureKey, string>
+}>({
+  api_key: '',
+  enabled: false,
+  default_model: 'anthropic/claude-haiku-4.5',
+  has_stored_key: false,
+  models: {
+    general: '',
+    site_audit: '',
+    email_marketing: '',
+    proposals: '',
+    content: '',
+    seo_research: '',
+  },
+})
+const openRouterFeatureRows: { key: OpenRouterFeatureKey; label: string; placeholder: string }[] = [
+  { key: 'site_audit', label: 'Site audit', placeholder: 'deepseek/deepseek-v4.1-flash-1017' },
+  { key: 'seo_research', label: 'SEO research', placeholder: 'deepseek/deepseek-v4.1-flash-1017' },
+  { key: 'email_marketing', label: 'Email AI', placeholder: 'anthropic/claude-haiku-4.5' },
+  { key: 'proposals', label: 'Proposals', placeholder: 'anthropic/claude-sonnet-4' },
+  { key: 'content', label: 'Content', placeholder: 'anthropic/claude-haiku-4.5' },
+  { key: 'general', label: 'General', placeholder: '(default model)' },
+]
+const openRouterSaving = ref(false)
+const openRouterError = ref('')
+const openRouterSuccess = ref(false)
+const openRouterTesting = ref(false)
+const openRouterTestMessage = ref('')
+const openRouterTestOk = ref(false)
 const stripeForm = ref({
   test_publishable_key: '',
   test_secret_key: '',
@@ -443,13 +547,26 @@ watch(
   async (ok) => {
     if (ok !== true) return
     try {
-      const [oauth, pagespeed, googleAds, whois, dataforseo, accuweather, claude, stripe, stripeModeResponse] = await Promise.all([
+      const [oauth, pagespeed, googleAds, whois, dataforseo, accuweather, openRouter, claude, stripe, stripeModeResponse] = await Promise.all([
         $fetch<{ client_id: string; client_secret: string }>('/api/admin/settings/google-oauth', { headers: authHeaders() }).catch(() => ({ client_id: '', client_secret: '' })),
         $fetch<{ api_key: string }>('/api/admin/settings/pagespeed-api-key', { headers: authHeaders() }).catch(() => ({ api_key: '' })),
         $fetch<{ developer_token: string; client_id: string; client_secret: string }>('/api/admin/settings/google-ads-developer-token', { headers: authHeaders() }).catch(() => ({ developer_token: '', client_id: '', client_secret: '' })),
         $fetch<{ api_key: string }>('/api/admin/settings/whois-api-key', { headers: authHeaders() }).catch(() => ({ api_key: '' })),
         $fetch<{ login: string; password: string }>('/api/admin/settings/dataforseo', { headers: authHeaders() }).catch(() => ({ login: '', password: '' })),
         $fetch<{ api_key: string }>('/api/admin/settings/accuweather', { headers: authHeaders() }).catch(() => ({ api_key: '' })),
+        $fetch<{
+          api_key: string
+          enabled: boolean
+          default_model: string
+          has_stored_key: boolean
+          models: Partial<Record<OpenRouterFeatureKey, string>>
+        }>('/api/admin/settings/openrouter', { headers: authHeaders() }).catch(() => ({
+          api_key: '',
+          enabled: false,
+          default_model: 'anthropic/claude-haiku-4.5',
+          has_stored_key: false,
+          models: {},
+        })),
         $fetch<{ api_key: string; model: string }>('/api/admin/settings/claude', { headers: authHeaders() }).catch(() => ({ api_key: '', model: '' })),
         $fetch<{
           test_publishable_key: string
@@ -469,6 +586,20 @@ watch(
       whoisForm.value = { api_key: whois.api_key ?? '' }
       dataforseoForm.value = { login: dataforseo.login ?? '', password: dataforseo.password ?? '' }
       accuweatherForm.value = { api_key: accuweather.api_key ?? '' }
+      openRouterForm.value = {
+        api_key: '',
+        enabled: Boolean(openRouter.enabled),
+        default_model: openRouter.default_model || 'anthropic/claude-haiku-4.5',
+        has_stored_key: Boolean(openRouter.has_stored_key),
+        models: {
+          general: openRouter.models?.general ?? '',
+          site_audit: openRouter.models?.site_audit ?? '',
+          email_marketing: openRouter.models?.email_marketing ?? '',
+          proposals: openRouter.models?.proposals ?? '',
+          content: openRouter.models?.content ?? '',
+          seo_research: openRouter.models?.seo_research ?? '',
+        },
+      }
       claudeForm.value = { api_key: claude.api_key ?? '', model: claude.model ?? '' }
       stripeForm.value = {
         test_publishable_key: stripe.test_publishable_key ?? '',
@@ -615,6 +746,52 @@ async function saveDataForSeo() {
     dataforseoError.value = err?.data?.message ?? err?.message ?? 'Failed to save'
   } finally {
     dataforseoSaving.value = false
+  }
+}
+
+async function saveOpenRouter() {
+  openRouterError.value = ''
+  openRouterSuccess.value = false
+  openRouterTestMessage.value = ''
+  openRouterSaving.value = true
+  try {
+    await $fetch('/api/admin/settings/openrouter', {
+      method: 'POST',
+      body: {
+        api_key: openRouterForm.value.api_key,
+        enabled: openRouterForm.value.enabled,
+        default_model: openRouterForm.value.default_model,
+        models: openRouterForm.value.models,
+      },
+      headers: authHeaders(),
+    })
+    openRouterSuccess.value = true
+    openRouterForm.value.api_key = ''
+    openRouterForm.value.has_stored_key = true
+  } catch (e: unknown) {
+    const err = e as { data?: { message?: string }; message?: string }
+    openRouterError.value = err?.data?.message ?? err?.message ?? 'Failed to save'
+  } finally {
+    openRouterSaving.value = false
+  }
+}
+
+async function testOpenRouter() {
+  openRouterTestMessage.value = ''
+  openRouterTestOk.value = false
+  openRouterTesting.value = true
+  try {
+    const res = await $fetch<{ ok: boolean; provider: string; model: string; sample: string }>(
+      '/api/admin/settings/openrouter-test',
+      { method: 'POST', body: { feature: 'general' }, headers: authHeaders() },
+    )
+    openRouterTestOk.value = true
+    openRouterTestMessage.value = `OK via ${res.provider} · ${res.model} — ${res.sample}`
+  } catch (e: unknown) {
+    const err = e as { data?: { message?: string }; message?: string }
+    openRouterTestMessage.value = err?.data?.message ?? err?.message ?? 'Test failed'
+  } finally {
+    openRouterTesting.value = false
   }
 }
 

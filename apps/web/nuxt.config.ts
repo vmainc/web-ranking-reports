@@ -162,6 +162,8 @@ export default defineNuxtConfig({
     metaLoginConfigId: process.env.META_LOGIN_CONFIG_ID || process.env.NUXT_META_LOGIN_CONFIG_ID || '',
     /** Optional — email marketing AI image generation (DALL·E). */
     openaiApiKey: process.env.OPENAI_API_KEY || process.env.NUXT_OPENAI_API_KEY || '',
+    /** Optional — OpenRouter (stored in app_settings when set in Admin). */
+    openrouterApiKey: process.env.OPENROUTER_API_KEY || process.env.NUXT_OPENROUTER_API_KEY || '',
   },
   app: {
     head: {

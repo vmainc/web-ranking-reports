@@ -98,12 +98,12 @@ export async function getClaudeConfig(pb: PocketBase): Promise<ClaudeConfig | nu
   return null
 }
 
-/** Call Claude Messages API with a structured audit prompt and return parsed result. */
+/** Technical SEO audit via configured LLM (OpenRouter or Claude). */
 export async function runClaudeSiteAudit(
-  config: ClaudeConfig,
+  pb: PocketBase,
   params: { url: string; htmlSnippet: string }
 ): Promise<SiteAuditResult> {
-  const endpoint = process.env.CLAUDE_API_URL || 'https://api.anthropic.com/v1/messages'
+  const { llmTextCompletion } = await import('~/server/utils/llmTextCompletion')
 
   const systemPrompt =
     'You are a senior technical SEO specialist. Analyse websites for crawlability, indexability, performance, on-page SEO, structured data, security, and UX signals that matter for search. ' +
@@ -133,46 +133,18 @@ export async function runClaudeSiteAudit(
     'Output only this JSON object and nothing else: no markdown, no code fences, no explanation before or after.',
   ].join('\n')
 
-  const body = {
-    model: config.model,
-    max_tokens: 4096,
-    temperature: 0.2,
-    system: systemPrompt,
-    messages: [
-      {
-        role: 'user',
-        content: userPrompt,
-      },
-    ],
-  }
-
-  const res = await fetch(endpoint, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'x-api-key': config.api_key,
-      'anthropic-version': '2023-06-01',
-    },
-    body: JSON.stringify(body),
-  })
-
-  if (!res.ok) {
-    const text = await res.text()
-    throw createError({
-      statusCode: 502,
-      message: `Claude API error: ${res.status} ${text.slice(0, 200)}`,
+  let content: string
+  try {
+    content = await llmTextCompletion(pb, 'site_audit', {
+      max_tokens: 4096,
+      temperature: 0.2,
+      system: systemPrompt,
+      user: userPrompt,
     })
+  } catch (e: unknown) {
+    const msg = e instanceof Error ? e.message : String(e)
+    throw createError({ statusCode: 502, message: msg.slice(0, 400) })
   }
-
-  const data = (await res.json()) as {
-    content?: Array<{ type: string; text?: string }>
-  }
-  // Join all text blocks in case the API returns multiple (e.g. thinking + answer)
-  const content = (data.content ?? [])
-    .filter((c) => c.type === 'text' && c.text)
-    .map((c) => (c as { text: string }).text)
-    .join('\n')
-    .trim()
   let parsed: { summary?: string; issues?: SiteAuditIssue[] }
   try {
     let jsonText = content.trim()

@@ -1,5 +1,5 @@
 import { getAdminPb, adminAuth, getUserIdFromRequest } from '~/server/utils/pbServer'
-import { getClaudeConfig } from '~/server/utils/claude'
+import { isAnyLlmConfigured } from '~/server/utils/llmTextCompletion'
 import { runEmailMarketingAi, type EmailAiTask } from '~/server/utils/emailMarketingAi'
 
 export default defineEventHandler(async (event) => {
@@ -26,17 +26,16 @@ export default defineEventHandler(async (event) => {
 
   const pb = getAdminPb()
   await adminAuth(pb)
-  const config = await getClaudeConfig(pb)
-  if (!config?.api_key) {
+  if (!(await isAnyLlmConfigured(pb))) {
     throw createError({
       statusCode: 503,
       message:
-        'Claude is not configured. Add an API key under Admin → Integrations (Claude), or set CLAUDE_API_KEY / ANTHROPIC_API_KEY for development.',
+        'AI is not configured. Add OpenRouter or Claude under Admin → Integrations (enable OpenRouter to pick models per feature).',
     })
   }
 
   try {
-    const result = await runEmailMarketingAi(config, {
+    const result = await runEmailMarketingAi(pb, {
       task,
       campaignName: body?.campaignName ?? '',
       subject: body?.subject ?? '',

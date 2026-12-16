@@ -1,5 +1,6 @@
 import { getAdminPb, adminAuth, getUserIdFromRequest, assertSiteOwnership } from '~/server/utils/pbServer'
-import { getClaudeConfig, runClaudeSiteAudit, saveSiteAuditResult } from '~/server/utils/claude'
+import { runClaudeSiteAudit, saveSiteAuditResult } from '~/server/utils/claude'
+import { isAnyLlmConfigured } from '~/server/utils/llmTextCompletion'
 
 const FETCH_TIMEOUT_MS = 15000
 const MAX_HTML_CHARS = 80_000
@@ -51,15 +52,15 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  const config = await getClaudeConfig(pb)
-  if (!config) {
+  if (!(await isAnyLlmConfigured(pb))) {
     throw createError({
       statusCode: 503,
-      message: 'Claude API is not configured. An admin can add an API key in Admin → Integrations (Claude – Site Audit).',
+      message:
+        'AI is not configured for site audits. Add OpenRouter or Claude in Admin → Integrations.',
     })
   }
 
-  const result = await runClaudeSiteAudit(config, { url, htmlSnippet: html })
+  const result = await runClaudeSiteAudit(pb, { url, htmlSnippet: html })
   try {
     await saveSiteAuditResult(pb, siteId, result)
   } catch (e) {

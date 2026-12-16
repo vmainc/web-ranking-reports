@@ -1,6 +1,7 @@
 import type PocketBase from 'pocketbase'
 import { createError } from 'h3'
-import { getClaudeConfig, runClaudeSiteAudit, type SiteAuditResult } from '~/server/utils/claude'
+import { runClaudeSiteAudit, type SiteAuditResult } from '~/server/utils/claude'
+import { isAnyLlmConfigured } from '~/server/utils/llmTextCompletion'
 import { getDataForSeoCredentials } from '~/server/utils/dataforseo'
 import { fetchDomainRankedKeywords } from '~/server/utils/dataforseoLabs'
 import { getDomainInfo, type DomainInfoResult } from '~/server/utils/domainInfo'
@@ -326,7 +327,7 @@ export async function runProspectAudit(
 
   const whoisKey = await getWhoisApiKey(pb)
   const pageSpeedKey = await getPageSpeedApiKey(pb)
-  const claudeConfig = await getClaudeConfig(pb)
+  const llmConfigured = await isAnyLlmConfigured(pb)
   const dfsCreds = await getDataForSeoCredentials(pb)
 
   // PageSpeed runs on Google's lab while it loads the page from the origin. Don't hit the same host
@@ -355,7 +356,7 @@ export async function runProspectAudit(
             ? 'Keywords: skipped for this audit (embed / free tier).'
             : 'Keywords: DataForSEO not configured.',
         }),
-    claudeConfig
+    llmConfigured
       ? settled('Claude audit', async () => {
           // Reuse homepage HTML from tech fetch when possible
           let html = ''
@@ -367,9 +368,9 @@ export async function runProspectAudit(
             const res = await fetch(url, { redirect: 'follow', headers: { 'User-Agent': 'WebRankingReports/1.0' } })
             html = (await res.text()).slice(0, 80_000)
           }
-          return runClaudeSiteAudit(claudeConfig, { url, htmlSnippet: html })
+          return runClaudeSiteAudit(pb, { url, htmlSnippet: html })
         })
-      : Promise.resolve({ ok: false as const, error: 'Claude audit: Claude not configured (Admin → Integrations).' }),
+      : Promise.resolve({ ok: false as const, error: 'Claude audit: AI not configured (Admin → Integrations).' }),
     settled('Site signals', async () => {
       const { runSiteSignals } = await import('~/server/utils/siteSignals')
       return runSiteSignals(domain)

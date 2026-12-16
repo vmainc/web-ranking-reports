@@ -1,5 +1,6 @@
-import type { ClaudeConfig } from '~/server/utils/claude'
-import { claudeTextCompletion, extractJsonObject } from '~/server/utils/contentGeneratorAi'
+import type PocketBase from 'pocketbase'
+import { extractJsonObject } from '~/server/utils/contentGeneratorAi'
+import { llmTextCompletion } from '~/server/utils/llmTextCompletion'
 
 export type EmailAiTask = 'ideas' | 'subjects' | 'compose' | 'refine'
 
@@ -49,7 +50,7 @@ function parseJsonBodyField(raw: string): string {
 }
 
 export async function runEmailMarketingAi(
-  config: ClaudeConfig,
+  pb: PocketBase,
   params: {
     task: EmailAiTask
     campaignName: string
@@ -142,7 +143,7 @@ export async function runEmailMarketingAi(
       throw new Error('Invalid task')
   }
 
-  const raw = await claudeTextCompletion(config, {
+  const raw = await llmTextCompletion(pb, 'email_marketing', {
     max_tokens: maxTokens,
     temperature,
     system,

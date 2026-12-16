@@ -4,7 +4,7 @@
       <div>
         <h3 class="text-sm font-semibold text-surface-900">AI assistant</h3>
         <p class="mt-0.5 text-xs text-surface-500">
-          Powered by Claude (same key as site audits &amp; content tools). Review every draft before sending.
+          Uses your configured AI (OpenRouter when enabled, otherwise Claude). Review every draft before sending.
         </p>
       </div>
       <select
