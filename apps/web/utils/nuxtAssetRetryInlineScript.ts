@@ -12,8 +12,10 @@ function reload(u){
     if(n>=MAX)return;
     sessionStorage.setItem(KEY,String(n+1));
   }catch(e){return;}
-  var p=location.pathname,h=location.hash||'',b='__r='+Date.now();
-  location.replace(p+(p.indexOf('?')>=0?'&':'?')+b+h);
+  var qs=new URLSearchParams(location.search);
+  qs.set('__r',String(Date.now()));
+  var q=qs.toString();
+  location.replace(location.pathname+(q?'?'+q:'')+(location.hash||''));
 }
 window.addEventListener('error',function(e){
   var t=e.target;

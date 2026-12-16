@@ -60,7 +60,10 @@ const preview = ref<{ agencyName: string; emailHint: string; alreadyUnsubscribed
 
 async function loadPreview() {
   if (!token.value) {
-    error.value = 'This unsubscribe link is missing required information.'
+    const hadCacheBust = typeof route.query.__r === 'string'
+    error.value = hadCacheBust
+      ? 'This unsubscribe link lost its token after a page reload. Open the Unsubscribe link again from the original email (or use your mail app’s one-click unsubscribe).'
+      : 'This unsubscribe link is missing required information. Use the Unsubscribe link in the campaign email you received.'
     loading.value = false
     return
   }

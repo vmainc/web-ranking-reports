@@ -32,10 +32,11 @@ export default defineNuxtPlugin((nuxtApp) => {
       `[app] Stale or unavailable Nuxt asset (${attempts + 1}/${MAX_ATTEMPTS}). Reloading…`,
       url,
     )
-    const path = window.location.pathname
+    const params = new URLSearchParams(window.location.search)
+    params.set('__r', String(Date.now()))
+    const qs = params.toString()
     const hash = window.location.hash
-    const bust = `__r=${Date.now()}`
-    window.location.replace(`${path}?${bust}${hash}`)
+    window.location.replace(`${window.location.pathname}${qs ? `?${qs}` : ''}${hash}`)
   }
 
   window.addEventListener(
