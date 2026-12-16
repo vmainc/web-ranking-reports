@@ -23,32 +23,45 @@
 
     <div class="mt-3 flex flex-wrap gap-2">
       <label
-        class="cursor-pointer rounded-lg border border-surface-300 bg-white px-3 py-2 text-xs font-semibold text-surface-800 hover:bg-surface-50"
+        class="cursor-pointer rounded-lg border border-surface-300 bg-white px-3 py-2 text-xs font-semibold text-surface-900 hover:bg-surface-50"
       >
         {{ uploading ? 'Uploading…' : 'Upload image' }}
         <input type="file" accept="image/jpeg,image/png,image/gif,image/webp" class="sr-only" :disabled="uploading" @change="onFilePick" />
       </label>
     </div>
 
-    <form class="mt-4 rounded-lg border border-surface-200 bg-white/90 p-3 space-y-2" @submit.prevent="generateImage">
-      <p class="text-xs font-medium text-surface-700">Generate with AI (OpenAI)</p>
+    <form
+      class="mt-4 rounded-lg border border-surface-300 bg-white p-3 shadow-sm space-y-2"
+      @submit.prevent="generateImage"
+    >
+      <p class="text-xs font-semibold text-surface-900">Generate with AI (OpenAI)</p>
       <textarea
         v-model="aiPrompt"
-        rows="2"
-        class="w-full rounded-lg border border-surface-300 px-3 py-2 text-sm"
+        rows="3"
+        class="w-full rounded-lg border border-surface-300 bg-white px-3 py-2 text-sm text-surface-900 placeholder:text-surface-500 focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500/25"
         placeholder="e.g. Friendly hero photo for a spring SEO newsletter, blue brand tones, no text in the image"
       />
       <button
         type="submit"
-        class="rounded-lg bg-surface-800 px-3 py-1.5 text-xs font-semibold text-white hover:bg-surface-700 disabled:opacity-50"
+        class="rounded-lg bg-primary-600 px-3 py-2 text-xs font-semibold text-white hover:bg-primary-500 disabled:opacity-50"
         :disabled="generating || !aiPrompt.trim()"
       >
         {{ generating ? 'Generating…' : 'Generate image' }}
       </button>
-      <p class="text-[11px] text-surface-500">Requires <code class="rounded bg-surface-100 px-1">OPENAI_API_KEY</code> on the server. Review AI images before sending.</p>
+      <p class="text-xs leading-relaxed text-surface-600">
+        Requires
+        <code class="rounded bg-surface-100 px-1 py-0.5 text-[11px] font-mono text-surface-800">OPENAI_API_KEY</code>
+        on the server. Review AI images before sending.
+      </p>
     </form>
 
-    <p v-if="actionMessage" class="mt-2 text-xs" :class="actionOk ? 'text-emerald-800' : 'text-red-700'">{{ actionMessage }}</p>
+    <p
+      v-if="actionMessage"
+      class="mt-2 rounded-lg px-3 py-2 text-xs"
+      :class="actionOk ? 'border border-emerald-200 bg-emerald-50 text-emerald-900' : 'border border-red-200 bg-red-50 text-red-800'"
+    >
+      {{ actionMessage }}
+    </p>
 
     <div v-if="loading" class="mt-4 py-6 text-center text-xs text-surface-500">Loading library…</div>
     <p v-else-if="!assets.length && !setupMessage" class="mt-4 text-xs text-surface-500">No images yet. Upload or generate one.</p>
