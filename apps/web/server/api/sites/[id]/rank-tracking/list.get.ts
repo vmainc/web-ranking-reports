@@ -11,6 +11,7 @@ import {
 } from '~/server/utils/siteRankContext'
 import { formatRankLocationDisplayName } from '~/utils/rankTrackingDisplay'
 import { healStuckRankKeywordRefresh } from '~/server/utils/rankTrackingFetch'
+import { ensureRankTrackingSchema } from '~/server/utils/ensureRankTrackingSchema'
 
 export interface RankKeywordRecord {
   id: string
@@ -49,6 +50,11 @@ export default defineEventHandler(async (event) => {
   if (!siteId) throw createError({ statusCode: 400, message: 'Site id required' })
   const pb = getAdminPb()
   await adminAuth(pb)
+  try {
+    await ensureRankTrackingSchema(pb)
+  } catch (e) {
+    console.error('[rank-tracking] could not ensure rank tracking schema', e)
+  }
   const access = await assertSiteAccess(pb, siteId, userId, false)
   const rankContext = resolveSiteRankContext(access.site as { rank_tracking_config?: unknown })
 
@@ -90,14 +96,19 @@ export default defineEventHandler(async (event) => {
 
   // Volume Live bills per request — only backfill when explicitly requested (POST …/volumes is preferred).
   const query = getQuery(event)
+  let volumeBackfillError: string | undefined
   if (query.backfillVolume === '1') {
-    const needsVolume = list.some((r) => typeof r.search_volume !== 'number' || Number.isNaN(r.search_volume))
+    const needsVolume = list.some(
+      (r) => typeof r.search_volume !== 'number' || Number.isNaN(r.search_volume) || r.search_volume <= 0,
+    )
     if (needsVolume) {
       const creds = await getDataForSeoCredentials(pb)
       if (creds) {
         try {
-          await backfillMissingRankKeywordVolumes(pb, creds, list)
+          const volumeResult = await backfillMissingRankKeywordVolumes(pb, creds, list)
+          volumeBackfillError = volumeResult.error
         } catch (e) {
+          volumeBackfillError = e instanceof Error ? e.message : String(e)
           console.error('[rank-tracking] volume backfill failed', e)
         }
       }
@@ -194,6 +205,7 @@ export default defineEventHandler(async (event) => {
       label: formatRankContextLabel(rankContext),
     },
     refreshPending,
+    volumeBackfillError,
   }
 })
 

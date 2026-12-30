@@ -475,7 +475,7 @@ export function parseSerpRankResponse(
   const items = Array.isArray(firstResult?.items) ? firstResult!.items! : []
 
   const isTransientTaskFailure = (status: number | undefined, message: string): boolean => {
-    if (status === 40106) return true
+    if (status === 40101 || status === 40106) return true
     return (
       message.includes('partial results') ||
       message.includes('internal se server') ||
@@ -939,6 +939,38 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms))
 }
 
+export interface SearchVolumeFetchResult {
+  volumes: Map<string, number>
+  error?: string
+}
+
+/** Parse a Google Ads search_volume Live payload. Exported for unit tests. */
+export function parseGoogleAdsSearchVolumeResponse(
+  liveData: SearchVolumeResponse | null | undefined,
+  httpStatus?: number | null,
+): SearchVolumeFetchResult {
+  const volumes = new Map<string, number>()
+  if (!liveData || typeof liveData !== 'object') {
+    return { volumes, error: `Invalid search volume response${httpStatus ? ` (HTTP ${httpStatus})` : ''}` }
+  }
+  if (liveData.status_code !== 20000) {
+    const msg = liveData.status_message || `DataForSEO status ${liveData.status_code ?? httpStatus ?? 'unknown'}`
+    return { volumes, error: msg }
+  }
+  const task = liveData.tasks?.[0]
+  if (!task || task.status_code !== 20000) {
+    const msg = task?.status_message || liveData.status_message || 'DataForSEO search volume task failed'
+    return { volumes, error: msg }
+  }
+  for (const row of task.result ?? []) {
+    const k = typeof row.keyword === 'string' ? keywordDedupeKey(row.keyword) : ''
+    if (!k) continue
+    const sv = row.search_volume
+    if (typeof sv === 'number' && !Number.isNaN(sv) && sv >= 0) volumes.set(k, sv)
+  }
+  return { volumes }
+}
+
 /**
  * Monthly search volumes (Google Ads / Planner-style) for up to 1000 keywords.
  * Uses the Live endpoint so volumes resolve in one request (task_post+poll often
@@ -946,16 +978,16 @@ function sleep(ms: number): Promise<void> {
  * Keys in the returned map are lowercase trimmed keywords ({@link keywordDedupeKey}).
  * Always default to US/en — city ranking location must not drive volume.
  */
-export async function fetchGoogleAdsSearchVolumes(
+export async function fetchGoogleAdsSearchVolumesDetailed(
   credentials: { login: string; password: string },
   keywords: string[],
   options?: { locationCode?: number; languageCode?: string },
-): Promise<Map<string, number>> {
-  const map = new Map<string, number>()
+): Promise<SearchVolumeFetchResult> {
+  const empty = new Map<string, number>()
   const eligible = keywords
     .map((k) => normalizeTrackedKeyword(k) ?? '')
     .filter((k) => k.length > 0 && k.length <= DATAFORSEO_SEARCH_VOLUME_MAX_KEYWORD_LEN)
-  if (!eligible.length) return map
+  if (!eligible.length) return { volumes: empty }
 
   // Product: Volume (US) column — ignore city SERP context for Planner volumes.
   const locationCode = options?.locationCode ?? RANK_TRACKING_DEFAULT_LOCATION_CODE
@@ -971,7 +1003,8 @@ export async function fetchGoogleAdsSearchVolumes(
   ]
 
   const auth = Buffer.from(`${credentials.login}:${credentials.password}`).toString('base64')
-  let liveData: SearchVolumeResponse
+  let httpStatus: number | null = null
+  let liveData: SearchVolumeResponse | null = null
   try {
     const liveRes = await fetch(SEARCH_VOLUME_LIVE_URL, {
       method: 'POST',
@@ -981,22 +1014,43 @@ export async function fetchGoogleAdsSearchVolumes(
       },
       body: JSON.stringify(body),
     })
-    liveData = (await liveRes.json()) as SearchVolumeResponse
-  } catch {
-    return map
+    httpStatus = liveRes.status
+    try {
+      liveData = (await liveRes.json()) as SearchVolumeResponse
+    } catch {
+      const error = `Invalid JSON from DataForSEO search volume (HTTP ${liveRes.status})`
+      console.error('[rank-tracking] search volume parse failed', error)
+      return { volumes: empty, error }
+    }
+    if (!liveRes.ok && (liveData?.status_code == null || liveData.status_code === 20000)) {
+      const error = liveData?.status_message || `HTTP ${liveRes.status} from DataForSEO search volume`
+      console.error('[rank-tracking] search volume HTTP error', error)
+      return { volumes: empty, error }
+    }
+  } catch (e) {
+    const error = e instanceof Error ? e.message : String(e)
+    console.error('[rank-tracking] search volume request failed', error)
+    return { volumes: empty, error: error || 'Could not reach DataForSEO search volume API' }
   }
 
-  if (liveData.status_code !== 20000) return map
-  const task = liveData.tasks?.[0]
-  if (!task || task.status_code !== 20000) return map
-
-  for (const row of task.result ?? []) {
-    const k = typeof row.keyword === 'string' ? keywordDedupeKey(row.keyword) : ''
-    if (!k) continue
-    const sv = row.search_volume
-    if (typeof sv === 'number' && !Number.isNaN(sv) && sv >= 0) map.set(k, sv)
+  const parsed = parseGoogleAdsSearchVolumeResponse(liveData, httpStatus)
+  if (parsed.error) {
+    console.error('[rank-tracking] search volume API error', parsed.error)
+  } else if (!parsed.volumes.size) {
+    console.warn('[rank-tracking] search volume API returned no numeric volumes', {
+      keywords: eligible.length,
+    })
   }
-  return map
+  return parsed
+}
+
+export async function fetchGoogleAdsSearchVolumes(
+  credentials: { login: string; password: string },
+  keywords: string[],
+  options?: { locationCode?: number; languageCode?: string },
+): Promise<Map<string, number>> {
+  const result = await fetchGoogleAdsSearchVolumesDetailed(credentials, keywords, options)
+  return result.volumes
 }
 
 /**
@@ -1007,11 +1061,14 @@ export async function backfillMissingRankKeywordVolumes(
   pb: PocketBase,
   credentials: { login: string; password: string },
   rows: Array<{ id: string; keyword: string; search_volume?: number | null }>,
-): Promise<number> {
-  const missing = rows.filter((r) => typeof r.search_volume !== 'number' || Number.isNaN(r.search_volume))
-  if (!missing.length) return 0
+): Promise<{ updated: number; error?: string }> {
+  // PocketBase number fields default empty values to 0, so treat 0 as "not fetched yet".
+  const missing = rows.filter(
+    (r) => typeof r.search_volume !== 'number' || Number.isNaN(r.search_volume) || r.search_volume <= 0,
+  )
+  if (!missing.length) return { updated: 0 }
 
-  const volumes = await fetchGoogleAdsSearchVolumesChunked(
+  const fetched = await fetchGoogleAdsSearchVolumesChunkedDetailed(
     credentials,
     missing.map((r) => r.keyword),
     {
@@ -1019,44 +1076,71 @@ export async function backfillMissingRankKeywordVolumes(
       languageCode: RANK_TRACKING_DEFAULT_LANGUAGE_CODE,
     },
   )
-  if (!volumes.size) return 0
+  if (fetched.error && !fetched.volumes.size) {
+    return { updated: 0, error: fetched.error }
+  }
+  if (!fetched.volumes.size) {
+    return {
+      updated: 0,
+      error: fetched.error || 'DataForSEO returned no volume data for the missing keywords.',
+    }
+  }
 
   let updated = 0
+  let persistError: string | undefined
   for (const row of missing) {
     const key = keywordDedupeKey(normalizeTrackedKeyword(row.keyword) ?? row.keyword)
-    if (!volumes.has(key)) continue
-    const search_volume = volumes.get(key)!
+    if (!fetched.volumes.has(key)) continue
+    const search_volume = fetched.volumes.get(key)!
     try {
       await pb.collection('rank_keywords').update(row.id, { search_volume })
       row.search_volume = search_volume
       updated += 1
-    } catch {
-      // schema / permission — leave dash
+    } catch (e) {
+      persistError = e instanceof Error ? e.message : String(e)
+      console.error('[rank-tracking] failed to persist search_volume', row.id, persistError)
     }
   }
-  return updated
+  if (!updated && persistError) {
+    return {
+      updated: 0,
+      error: `Could not save search volume (${persistError}). The rank_keywords collection may be missing the search_volume field.`,
+    }
+  }
+  return { updated, error: fetched.error }
 }
 
 /**
  * Same as {@link fetchGoogleAdsSearchVolumes} but chunks keywords (max 1000 per task)
  * and spaces Live submissions to respect ~12 rpm Live rate limits.
  */
-export async function fetchGoogleAdsSearchVolumesChunked(
+export async function fetchGoogleAdsSearchVolumesChunkedDetailed(
   credentials: { login: string; password: string },
   keywords: string[],
   options?: { locationCode?: number; languageCode?: string },
-): Promise<Map<string, number>> {
+): Promise<SearchVolumeFetchResult> {
   const merged = new Map<string, number>()
   const eligible = keywords
     .map((k) => normalizeTrackedKeyword(k) ?? '')
     .filter((k) => k.length > 0 && k.length <= DATAFORSEO_SEARCH_VOLUME_MAX_KEYWORD_LEN)
+  let error: string | undefined
   for (let i = 0; i < eligible.length; i += SEARCH_VOLUME_CHUNK) {
     if (i > 0) {
       await sleep(SEARCH_VOLUME_CHUNK_DELAY_MS)
     }
     const slice = eligible.slice(i, i + SEARCH_VOLUME_CHUNK)
-    const part = await fetchGoogleAdsSearchVolumes(credentials, slice, options)
-    for (const [k, v] of part) merged.set(k, v)
+    const part = await fetchGoogleAdsSearchVolumesDetailed(credentials, slice, options)
+    if (part.error) error = part.error
+    for (const [k, v] of part.volumes) merged.set(k, v)
   }
-  return merged
+  return { volumes: merged, error }
+}
+
+export async function fetchGoogleAdsSearchVolumesChunked(
+  credentials: { login: string; password: string },
+  keywords: string[],
+  options?: { locationCode?: number; languageCode?: string },
+): Promise<Map<string, number>> {
+  const result = await fetchGoogleAdsSearchVolumesChunkedDetailed(credentials, keywords, options)
+  return result.volumes
 }

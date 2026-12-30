@@ -115,6 +115,13 @@ describe('ranking identity / movement', () => {
     ).toBe(false)
   })
 
+  it('treats legacy rows without identity as current for a city series', () => {
+    const ctx = resolveSiteRankContext({
+      rank_tracking_config: { location_code: 1015662, location_name: 'Kansas City,Missouri,United States' },
+    })
+    expect(isResultCurrentForContext({ position: 12, rankingStatus: 'ranked' }, ctx)).toBe(true)
+  })
+
   it('extracts identity from stored rows', () => {
     expect(
       extractRankingIdentity({

@@ -199,12 +199,12 @@
         </article>
         <article class="rounded-xl border border-surface-200 bg-white p-4 shadow-sm">
           <p class="text-xs font-medium uppercase tracking-wide text-surface-500">Top movers</p>
-          <p v-if="topMovers.length === 0" class="mt-2 text-sm text-surface-500">No movement data yet.</p>
+          <p v-if="topMovers.length === 0" class="mt-2 text-sm text-surface-500">{{ topMoversEmptyLabel }}</p>
           <ul v-else class="mt-2 space-y-1">
             <li v-for="m in topMovers" :key="m.id" class="flex items-center justify-between text-sm">
               <span class="truncate text-surface-700">{{ m.keyword }}</span>
-              <span :class="m.dir === 'up' ? 'text-emerald-700' : 'text-red-700'">
-                {{ m.dir === 'up' ? '+' : '-' }}{{ m.spots }}
+              <span :class="m.dir === 'up' || m.dir === 'new' ? 'text-emerald-700' : 'text-red-700'">
+                {{ m.dir === 'new' ? 'New' : m.dir === 'lost' ? 'Lost' : `${m.dir === 'up' ? '+' : '-'}${m.spots}` }}
               </span>
             </li>
           </ul>
@@ -269,7 +269,9 @@
                     <span class="text-sky-700" :title="positionDisplay(kw).title">{{ positionDisplay(kw).label }}</span>
                   </template>
                   <template v-else-if="positionDisplay(kw).kind === 'error'">
-                    <span class="text-amber-700" :title="positionDisplay(kw).title">{{ positionDisplay(kw).label }}</span>
+                    <span class="block max-w-[14rem] text-xs leading-snug text-amber-800" :title="positionDisplay(kw).title">
+                      {{ positionDisplay(kw).label }}
+                    </span>
                   </template>
                   <span v-else class="text-surface-400">—</span>
                 </td>
@@ -294,15 +296,15 @@
                   </button>
                 </td>
                 <td class="max-w-[280px] px-4 py-3 text-sm">
-                  <template v-if="kw.last_result_json?.url">
+                  <template v-if="safeRankingHref(kw.last_result_json?.url)">
                     <a
-                      :href="kw.last_result_json.url"
+                      :href="safeRankingHref(kw.last_result_json?.url)!"
                       target="_blank"
                       rel="noopener"
                       class="truncate block font-mono text-xs text-primary-600 hover:underline"
-                      :title="rankingUrlTooltip(kw.last_result_json)"
+                      :title="rankingUrlTooltip(kw.last_result_json!)"
                     >
-                      {{ rankingUrlPath(kw.last_result_json.url) }}
+                      {{ rankUrlPath(kw.last_result_json!.url!) }}
                     </a>
                   </template>
                   <span v-else class="text-surface-400">—</span>
@@ -388,7 +390,12 @@ import type { SiteRecord } from '~/types'
 import type { GoogleStatusResponse } from '~/composables/useGoogleIntegration'
 import { getSite } from '~/services/sites'
 import { useGoogleIntegration } from '~/composables/useGoogleIntegration'
-import { rankPositionDisplay, formatRankLocationDisplayName } from '~/utils/rankTrackingDisplay'
+import {
+  rankPositionDisplay,
+  formatRankLocationDisplayName,
+  safeRankingHref,
+  rankUrlPath,
+} from '~/utils/rankTrackingDisplay'
 
 interface RankKeyword {
   id: string
@@ -495,17 +502,38 @@ const movementRows = computed(() =>
       if (kw.last_result_json?.contextStale === true || kw.last_result_json?.rankingStatus === 'pending') return false
       const dir = kw.last_result_json?.changeDirection
       const spots = kw.last_result_json?.changeSpots
+      if (dir === 'new' || dir === 'lost') return true
       return (dir === 'up' || dir === 'down') && typeof spots === 'number' && spots > 0
     })
     .map((kw) => ({
       id: kw.id,
       keyword: kw.keyword,
-      spots: kw.last_result_json!.changeSpots as number,
-      dir: kw.last_result_json!.changeDirection as 'up' | 'down',
+      spots: typeof kw.last_result_json?.changeSpots === 'number' ? kw.last_result_json.changeSpots : 0,
+      dir: kw.last_result_json!.changeDirection as 'up' | 'down' | 'new' | 'lost',
     })),
 )
 
-const topMovers = computed(() => [...movementRows.value].sort((a, b) => b.spots - a.spots).slice(0, 3))
+const topMovers = computed(() =>
+  [...movementRows.value]
+    .sort((a, b) => {
+      const rank = (dir: string) => (dir === 'up' || dir === 'down' ? 2 : 1)
+      if (rank(a.dir) !== rank(b.dir)) return rank(b.dir) - rank(a.dir)
+      return b.spots - a.spots
+    })
+    .slice(0, 3),
+)
+
+const topMoversEmptyLabel = computed(() => {
+  const comparable = keywords.value.filter((kw) => {
+    const json = kw.last_result_json
+    if (!json || json.contextStale === true || json.rankingStatus === 'pending') return false
+    return typeof json.previousPosition === 'number' || json.changeDirection === 'same' || json.changeDirection === 'none'
+  })
+  if (!comparable.length) {
+    return 'No movement yet. Top movers appear after two successful checks at this location.'
+  }
+  return 'No keyword moved up or down since the last check.'
+})
 
 const avgRankSummary = computed(() => {
   let currentCount = 0
@@ -621,17 +649,6 @@ function authHeaders(): Record<string, string> {
   return token ? { Authorization: `Bearer ${token}` } : {}
 }
 
-/** Path (+ query) of the ranking URL so homepage vs inner pages is obvious in the table. */
-function rankingUrlPath(url: string): string {
-  try {
-    const u = new URL(url)
-    const path = `${u.pathname}${u.search || ''}`
-    return path || '/'
-  } catch {
-    return url
-  }
-}
-
 function positionDisplay(kw: RankKeyword) {
   return rankPositionDisplay(kw.last_result_json)
 }
@@ -697,7 +714,10 @@ async function openHistoryModal(kw: RankKeyword) {
 
 /** DataForSEO monthly volume stored on the row. */
 function keywordVolumeDisplay(kw: RankKeyword): number | null {
-  if (typeof kw.search_volume === 'number' && !Number.isNaN(kw.search_volume)) return kw.search_volume
+  // PocketBase returns 0 for empty number fields; treat that as "volume not fetched".
+  if (typeof kw.search_volume === 'number' && !Number.isNaN(kw.search_volume) && kw.search_volume > 0) {
+    return kw.search_volume
+  }
   return null
 }
 
@@ -988,6 +1008,7 @@ async function addKeyword() {
       ranksFetched?: number
       createdCount?: number
       rankFetchPending?: boolean
+      volumeError?: string
     }>(
       `/api/sites/${site.value.id}/rank-tracking/list`,
       {
@@ -998,6 +1019,9 @@ async function addKeyword() {
     )
     newKeywordsRaw.value = ''
     await loadKeywords()
+    if (res.volumeError) {
+      volumeError.value = `Keywords saved, but US volume lookup failed: ${res.volumeError}`
+    }
     if (res.rankFetchPending) {
       addNotice.value =
         'Keywords added. Rankings are fetching in the background—the table will fill in over the next few minutes.'
@@ -1075,6 +1099,12 @@ async function init() {
     await loadSite()
     if (site.value) {
       await Promise.all([loadKeywords(), loadRankConfig(), loadGoogleStatus()])
+      const missingVolume = keywords.value.some(
+        (kw) => typeof kw.search_volume !== 'number' || Number.isNaN(kw.search_volume) || kw.search_volume <= 0,
+      )
+      if (missingVolume && dataForSeoConfigured.value && keywords.value.length) {
+        await fetchUsVolumes()
+      }
     }
   } finally {
     pending.value = false

@@ -219,13 +219,9 @@ export function isResultCurrentForContext(
   if (!lastResult || lastResult.contextStale === true) return false
   const id = extractRankingIdentity(lastResult)
   if (!id) {
-    // Legacy rows (pre-identity): treat as US desktop google if that is current context.
-    const legacyMatchesDefault =
-      ctx.locationCode === RANK_TRACKING_DEFAULT_LOCATION_CODE &&
-      ctx.languageCode === 'en' &&
-      ctx.device === 'desktop' &&
-      ctx.searchEngine === 'google'
-    return legacyMatchesDefault
+    // Legacy rows stored before identity columns existed. Treat them as the current
+    // series so Top Movers / history still compare on city-level sites.
+    return true
   }
   return rankingIdentitiesEqual(id, rankingIdentityFromContext(ctx))
 }

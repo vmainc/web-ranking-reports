@@ -102,10 +102,14 @@ export function rankPositionDisplay(
   }
 
   if (status === 'incomplete') {
+    const msg =
+      result.error ||
+      result.lastFetchError ||
+      'SERP returned too few organic results — use Refresh rankings to check again.'
     return {
       kind: 'error',
-      label: 'Retry',
-      title: result.error || 'SERP returned too few organic results — use Refresh rankings to check again.',
+      label: truncateRankErrorLabel(msg, 'Incomplete'),
+      title: msg,
     }
   }
 
@@ -116,7 +120,7 @@ export function rankPositionDisplay(
     result.lastFetchError
   ) {
     const msg = result.lastFetchError || result.error || 'Ranking check failed'
-    return { kind: 'error', label: 'Error', title: msg }
+    return { kind: 'error', label: truncateRankErrorLabel(msg, 'Check failed'), title: msg }
   }
 
   if (hasPositivePosition) {
@@ -144,11 +148,48 @@ export function rankChangeClass(result: RankResultJson | null | undefined): stri
   return 'text-surface-500'
 }
 
-export function rankUrlPath(url: string): string {
+export function truncateRankErrorLabel(message: string, fallback = 'Check failed', maxLen = 42): string {
+  const cleaned = String(message || '')
+    .replace(/\s+/g, ' ')
+    .trim()
+  if (!cleaned) return fallback
+  if (cleaned.length <= maxLen) return cleaned
+  return `${cleaned.slice(0, Math.max(1, maxLen - 1)).trimEnd()}…`
+}
+
+/** Strip SERP breadcrumb junk so :href is always a real origin when we show a link. */
+export function safeRankingHref(url: string | null | undefined): string | null {
+  const trimmed = String(url || '').trim()
+  if (!trimmed) return null
+  if (/[\s\u203a\u00bb\u2026]/.test(trimmed)) {
+    const hostMatch = trimmed.match(/^(https?:\/\/[^\s\u203a\u00bb\u2026]+)/i)
+    const candidate = hostMatch?.[1] ?? ''
+    if (!candidate) return null
+    try {
+      const u = new URL(candidate)
+      return u.hostname.includes('.') ? candidate : null
+    } catch {
+      return null
+    }
+  }
   try {
-    const u = new URL(url)
+    const u = new URL(trimmed)
+    if (!u.hostname.includes('.')) return null
+    if (u.hostname.replace(/^www\./, '') === 'google.com' && (u.pathname === '/goto' || u.pathname.startsWith('/goto/') || u.pathname === '/url' || u.pathname.startsWith('/url/'))) {
+      return null
+    }
+    return trimmed
+  } catch {
+    return null
+  }
+}
+
+export function rankUrlPath(url: string): string {
+  const href = safeRankingHref(url) || String(url || '').trim()
+  try {
+    const u = new URL(href)
     return `${u.pathname}${u.search || ''}` || '/'
   } catch {
-    return url
+    return href
   }
 }
