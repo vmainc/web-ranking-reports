@@ -23,6 +23,7 @@
         </p>
         <p class="mt-1 text-sm text-surface-600">
           Positions update when you add keywords, and automatically Tuesday and Friday mornings (default US Central). Volume is US monthly search volume.
+          Research “Fetch keywords” uses DataForSEO Labs (national US index); this page uses Live Google Organic for the city you select — positions can differ from Research.
         </p>
         <p v-if="refreshPending" class="mt-2 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-900">
           Refreshing rankings for the current tracking location… This uses DataForSEO Live SERP (one call per

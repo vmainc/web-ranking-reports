@@ -129,6 +129,38 @@ describe('parseSerpRankResponse', () => {
     expect(result.error).toMatch(/Task error/)
   })
 
+  it('marks incomplete on transient partial task failure with no items', () => {
+    const data = {
+      status_code: 20000,
+      tasks: [
+        {
+          status_code: 40106,
+          status_message: 'Task completed with partial results.',
+          result: [{ items: [] }],
+        },
+      ],
+    }
+    const result = parseSerpRankResponse(data as Parameters<typeof parseSerpRankResponse>[0], makeArgs())
+    expect(result.rankingStatus).toBe('incomplete')
+    expect(result.errorType).toBe('incomplete')
+  })
+
+  it('parses matches from partial task when items were returned', () => {
+    const data = {
+      status_code: 20000,
+      tasks: [
+        {
+          status_code: 40106,
+          status_message: 'Task completed with partial results.',
+          result: [{ items: [organic(4, 'https://example.com/svc')] }],
+        },
+      ],
+    }
+    const result = parseSerpRankResponse(data as Parameters<typeof parseSerpRankResponse>[0], makeArgs())
+    expect(result.rankingStatus).toBe('ranked')
+    expect(result.position).toBe(4)
+  })
+
   it('marks api_error on envelope failure', () => {
     const data = { status_code: 40100, status_message: 'Auth failed', tasks: [] }
     const result = parseSerpRankResponse(data as Parameters<typeof parseSerpRankResponse>[0], makeArgs())

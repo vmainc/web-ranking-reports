@@ -57,7 +57,8 @@ async function runScheduledRankRefreshAllSites(): Promise<void> {
 }
 
 export default defineNitroPlugin(() => {
-  if (process.env.RANK_TRACKING_WEEKLY_CRON_ENABLED !== 'true') return
+  // Default on (Docker compose sets explicit true). Only opt out with =false.
+  if (process.env.RANK_TRACKING_WEEKLY_CRON_ENABLED === 'false') return
 
   const tz = process.env.RANK_TRACKING_CRON_TZ || DEFAULT_RANK_TRACKING_CRON_TZ
   const cronExpr = process.env.RANK_TRACKING_CRON_EXPRESSION || DEFAULT_RANK_TRACKING_CRON_EXPRESSION

@@ -4,7 +4,12 @@
  */
 
 import type PocketBase from 'pocketbase'
-import { fetchSerpRank, getDataForSeoCredentials, type SerpRankResult } from '~/server/utils/dataforseo'
+import {
+  fetchSerpRank,
+  getDataForSeoCredentials,
+  MIN_ORGANIC_FOR_CONFIDENT_ABSENCE,
+  type SerpRankResult,
+} from '~/server/utils/dataforseo'
 import { computeRankMovement, computeKeywordRankingEntry } from '~/server/utils/rankTrackingChange'
 import { isTransientRankingFailure, resolveStoredRankingStatus } from '~/server/utils/rankingStatus'
 import {
@@ -24,6 +29,43 @@ import {
 
 function coerceLastResultJson(raw: unknown): RankKeywordRow['last_result_json'] {
   return (parseStoredJsonObject(raw) as RankKeywordRow['last_result_json']) ?? null
+}
+
+function serpResultQualityScore(result: SerpRankResult): number {
+  switch (result.rankingStatus) {
+    case 'ranked':
+      return 4
+    case 'not_ranked_within_tracked_depth':
+      return 3
+    case 'incomplete':
+    case 'pending':
+      return 2
+    case 'parsing_error':
+    case 'api_error':
+      return 1
+    default:
+      return 0
+  }
+}
+
+function pickBetterSerpResult(current: SerpRankResult, retry: SerpRankResult): SerpRankResult {
+  return serpResultQualityScore(retry) > serpResultQualityScore(current) ? retry : current
+}
+
+/** One or more Live SERP retries to reduce flaky not-ranked and transient DFS failures. */
+function shouldRetrySerpResult(result: SerpRankResult): boolean {
+  if (result.rankingStatus === 'incomplete') return true
+  const err = String(result.error || '').toLowerCase()
+  if (result.rankingStatus === 'api_error') {
+    return /rate limit|too many|4020[29]|429|internal se server|partial results|40106|could not be retrieved/.test(
+      err,
+    )
+  }
+  if (result.rankingStatus === 'not_ranked_within_tracked_depth') {
+    const organic = result.serpSummary?.organicCount ?? 0
+    return organic >= MIN_ORGANIC_FOR_CONFIDENT_ABSENCE
+  }
+  return false
 }
 
 export interface RankKeywordRow {
@@ -392,18 +434,13 @@ export async function runRankFetchForSite(
       }
       let result = await fetchSerpRank(credentials, row.keyword, dom, fetchOpts)
       const allowSerpRetry = process.env.RANK_TRACKING_SERP_RETRY !== 'false'
-      const rateLimited =
-        /rate limit|too many|4020[29]|429/i.test(String(result.error || ''))
-      if (
-        allowSerpRetry &&
-        rateLimited &&
-        isTransientRankingFailure(result.rankingStatus) &&
-        !priorHasRanking(row.last_result_json, ctx)
-      ) {
-        await new Promise((r) => setTimeout(r, SERP_RETRY_GAP_MS))
-        const retry = await fetchSerpRank(credentials, row.keyword, dom, fetchOpts)
-        if (!isTransientRankingFailure(retry.rankingStatus)) {
-          result = retry
+      if (allowSerpRetry) {
+        const maxSerpRetries = 2
+        for (let attempt = 0; attempt < maxSerpRetries && shouldRetrySerpResult(result); attempt += 1) {
+          await new Promise((r) => setTimeout(r, SERP_RETRY_GAP_MS))
+          const retry = await fetchSerpRank(credentials, row.keyword, dom, fetchOpts)
+          result = pickBetterSerpResult(result, retry)
+          if (result.rankingStatus === 'ranked') break
         }
       }
 

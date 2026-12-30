@@ -470,27 +470,52 @@ export function parseSerpRankResponse(
 
   const task = data.tasks[0]
   const firstResult = task?.result?.[0]
-  if (task?.status_code !== 20000) {
-    const msg = firstResult?.status_message ?? task?.status_message ?? 'DataForSEO task failed'
-    const debug = {
-      ...baseDebug(),
-      taskStatusCode: task?.status_code ?? null,
-      rankingStatus: 'api_error' as const,
-      resolvedLocationCode: firstResult?.location_code ?? args.locationCode,
-    }
-    return finish(
-      emptyResult({
-        domain: args.normalizedHostname,
-        fetchedAt: args.fetchedAt,
-        rankingStatus: 'api_error',
-        errorType: 'api',
-        error: msg,
-      }),
-      debug,
+  const taskStatusCode = task?.status_code
+  const taskMessageLower = String(firstResult?.status_message ?? task?.status_message ?? '').toLowerCase()
+  const items = Array.isArray(firstResult?.items) ? firstResult!.items! : []
+
+  const isTransientTaskFailure = (status: number | undefined, message: string): boolean => {
+    if (status === 40106) return true
+    return (
+      message.includes('partial results') ||
+      message.includes('internal se server') ||
+      message.includes('could not be retrieved')
     )
   }
 
-  const items = Array.isArray(firstResult?.items) ? firstResult!.items! : []
+  if (taskStatusCode !== 20000) {
+    const msg = firstResult?.status_message ?? task?.status_message ?? 'DataForSEO task failed'
+    const debug = {
+      ...baseDebug(),
+      taskStatusCode: taskStatusCode ?? null,
+      resolvedLocationCode: firstResult?.location_code ?? args.locationCode,
+    }
+    if (items.length === 0 && isTransientTaskFailure(taskStatusCode, taskMessageLower)) {
+      return finish(
+        emptyResult({
+          domain: args.normalizedHostname,
+          fetchedAt: args.fetchedAt,
+          rankingStatus: 'incomplete',
+          errorType: 'incomplete',
+          error: msg,
+        }),
+        { ...debug, rankingStatus: 'incomplete' as const },
+      )
+    }
+    if (items.length === 0) {
+      return finish(
+        emptyResult({
+          domain: args.normalizedHostname,
+          fetchedAt: args.fetchedAt,
+          rankingStatus: 'api_error',
+          errorType: 'api',
+          error: msg,
+        }),
+        { ...debug, rankingStatus: 'api_error' as const },
+      )
+    }
+    // Non-20000 task with items — parse what we received (partial SERP is still usable).
+  }
   const organicItems = items.filter((i) => i.type === 'organic')
   const resolvedLocationCode = firstResult?.location_code ?? args.locationCode
   const matchMode = args.includeSubdomains ? 'include_subdomains' : 'www_equivalent'
