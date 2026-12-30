@@ -5,11 +5,13 @@
 
 import type PocketBase from 'pocketbase'
 import {
+  backfillMissingRankKeywordVolumes,
   fetchSerpRank,
   getDataForSeoCredentials,
   MIN_ORGANIC_FOR_CONFIDENT_ABSENCE,
   type SerpRankResult,
 } from '~/server/utils/dataforseo'
+import { ensureRankTrackingSchema } from '~/server/utils/ensureRankTrackingSchema'
 import { computeRankMovement, computeKeywordRankingEntry } from '~/server/utils/rankTrackingChange'
 import { isTransientRankingFailure, resolveStoredRankingStatus } from '~/server/utils/rankingStatus'
 import {
@@ -57,7 +59,7 @@ function shouldRetrySerpResult(result: SerpRankResult): boolean {
   if (result.rankingStatus === 'incomplete') return true
   const err = String(result.error || '').toLowerCase()
   if (result.rankingStatus === 'api_error') {
-    return /rate limit|too many|4020[29]|429|internal se server|partial results|40106|could not be retrieved/.test(
+    return /rate limit|too many|4020[29]|429|internal se server|partial results|4010[16]|could not be retrieved/.test(
       err,
     )
   }
@@ -151,8 +153,8 @@ async function getLastKeywordRankingRank(
     const id = extractRankingIdentity(row)
     const sameIdentity = id
       ? rankingIdentitiesEqual(id, rankingIdentityFromContext(ctx))
-      : // Legacy row without identity: only comparable when current context is US desktop baseline
-        ctx.locationCode === 2840 && ctx.languageCode === 'en' && ctx.device === 'desktop'
+      : // Legacy rows without identity columns: still comparable to the current series.
+        true
     return { rank: logicalRankFromStorage(row.rank), sameIdentity }
   } catch {
     return null
@@ -364,6 +366,12 @@ export async function runRankFetchForSite(
   domain: string,
   options?: RunRankFetchOptions,
 ): Promise<{ updated: number; results: RankFetchRowResult[]; skipReason?: string; context?: SiteRankContext }> {
+  try {
+    await ensureRankTrackingSchema(pb)
+  } catch (e) {
+    console.error('[rank-tracking] could not ensure rank tracking schema', e)
+  }
+
   const credentials =
     options?.credentials !== undefined ? options.credentials : await getDataForSeoCredentials(pb)
   if (!credentials) {
@@ -437,11 +445,32 @@ export async function runRankFetchForSite(
       if (allowSerpRetry) {
         const maxSerpRetries = 2
         for (let attempt = 0; attempt < maxSerpRetries && shouldRetrySerpResult(result); attempt += 1) {
+          console.warn(
+            '[rank-tracking] retrying SERP check',
+            JSON.stringify({
+              keyword: row.keyword,
+              attempt: attempt + 1,
+              status: result.rankingStatus,
+              error: result.error || null,
+            }),
+          )
           await new Promise((r) => setTimeout(r, SERP_RETRY_GAP_MS))
           const retry = await fetchSerpRank(credentials, row.keyword, dom, fetchOpts)
           result = pickBetterSerpResult(result, retry)
           if (result.rankingStatus === 'ranked') break
         }
+      }
+      if (isTransientRankingFailure(result.rankingStatus)) {
+        console.error(
+          '[rank-tracking] SERP check failed',
+          JSON.stringify({
+            keyword: row.keyword,
+            site: siteId,
+            domain: dom,
+            status: result.rankingStatus,
+            error: result.error || null,
+          }),
+        )
       }
 
       if (shouldPreservePrior(result) && priorHasRanking(row.last_result_json, ctx)) {
@@ -534,6 +563,23 @@ export async function runRankFetchForSite(
         },
       })
     }
+  }
+
+  try {
+    await ensureRankTrackingSchema(pb)
+    const volumeRows = await pb.collection('rank_keywords').getFullList<{
+      id: string
+      keyword: string
+      search_volume?: number | null
+    }>({
+      filter: `site = "${escapePbFilterString(siteId)}"`,
+    })
+    const volumeResult = await backfillMissingRankKeywordVolumes(pb, credentials, volumeRows)
+    if (volumeResult.error) {
+      console.error('[rank-tracking] volume backfill after SERP fetch failed', volumeResult.error)
+    }
+  } catch (e) {
+    console.error('[rank-tracking] volume backfill after SERP fetch failed', e)
   }
 
   await clearRankKeywordsRefreshQueued(pb, siteId)

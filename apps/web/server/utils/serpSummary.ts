@@ -3,6 +3,8 @@
  * Intentionally small — not a full raw SERP dump.
  */
 
+import { canonicalOrganicResultUrl } from '~/server/utils/rankingDomain'
+
 export interface SerpOrganicTopDomain {
   rankGroup: number
   domain: string
@@ -30,6 +32,8 @@ type LooseItem = {
   rank_group?: number
   domain?: string
   url?: string
+  breadcrumb?: string
+  website_name?: string
   title?: string
   phone?: string
   cid?: string
@@ -56,7 +60,7 @@ export function buildCompactSerpSummary(items: LooseItem[]): CompactSerpSummary 
           organicTopDomains.push({
             rankGroup,
             domain: item.domain || '',
-            url: item.url || '',
+            url: canonicalOrganicResultUrl(item) || item.url || '',
           })
         }
       }

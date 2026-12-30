@@ -14,13 +14,27 @@ export interface HostMatchOptions {
   mode?: HostMatchMode
 }
 
+/** SERP breadcrumbs often look like `https://example.com › services › seo`. */
+const SERP_DISPLAY_SPLIT = /[\s\u00a0\u203a\u00bb\u2026]+/
+
+/**
+ * Pull a parseable URL or bare host out of DataForSEO breadcrumb / display text.
+ * Leaves ordinary URLs unchanged.
+ */
+export function extractSerpHintHostCandidate(input: string): string {
+  const s = String(input || '').trim()
+  if (!s) return ''
+  const leading = (s.split(SERP_DISPLAY_SPLIT)[0] || s).replace(/[.,;:]+$/, '')
+  return leading
+}
+
 /**
  * Normalize a site domain or URL into a bare lowercase hostname suitable for matching.
  * Strips protocol, credentials, path, query, fragment, trailing dots, and leading www.
  * Attempts punycode via URL parsing when possible.
  */
 export function normalizeRankingHostname(input: string): string {
-  let raw = String(input || '').trim()
+  let raw = extractSerpHintHostCandidate(input)
   if (!raw) return ''
 
   // Bare host or host/path without scheme — give URL a scheme so URL() parses.
@@ -38,8 +52,7 @@ export function normalizeRankingHostname(input: string): string {
     return host
   } catch {
     // Fallback for odd inputs URL() rejects.
-    let d = String(input || '')
-      .trim()
+    let d = extractSerpHintHostCandidate(input)
       .toLowerCase()
       .replace(/^https?:\/\//i, '')
       .replace(/^\/\//, '')
@@ -153,25 +166,89 @@ function isGoogleSerpRedirectUrl(url: string): boolean {
   try {
     const u = new URL(url.startsWith('http') ? url : `https://${url}`)
     const host = u.hostname.replace(/^www\./, '').toLowerCase()
-    if (host !== 'google.com') return false
-  return u.pathname === '/url' || u.pathname.startsWith('/url/') || u.pathname === '/goto' || u.pathname.startsWith('/goto/')
+    if (host !== 'google.com' && !host.endsWith('.google.com')) return false
+    return (
+      u.pathname === '/url' ||
+      u.pathname.startsWith('/url/') ||
+      u.pathname === '/goto' ||
+      u.pathname.startsWith('/goto/')
+    )
   } catch {
     return false
   }
 }
 
+/**
+ * DataForSEO often stores organic links as google.com/goto?url= or /url?q= wrappers.
+ * If the query param is a real destination URL, return it; opaque tokens stay unresolved.
+ */
+export function unwrapGoogleSerpRedirectUrl(url: string): string {
+  const raw = String(url || '').trim()
+  if (!raw || !isGoogleSerpRedirectUrl(raw)) return ''
+  try {
+    const u = new URL(raw.startsWith('http') ? raw : `https://${raw}`)
+    for (const key of ['q', 'url', 'u', 'imgurl']) {
+      const value = u.searchParams.get(key)
+      if (!value) continue
+      let decoded = value
+      try {
+        decoded = decodeURIComponent(value)
+      } catch {
+        decoded = value
+      }
+      const candidate = decoded.trim()
+      if (/^https?:\/\//i.test(candidate) && !isGoogleSerpRedirectUrl(candidate)) {
+        return candidate
+      }
+    }
+  } catch {
+    return ''
+  }
+  return ''
+}
+
+/** True when the string is a parseable http(s) URL without SERP breadcrumb junk. */
+export function isValidLandingHttpUrl(url: string): boolean {
+  const s = url.trim()
+  if (!s.startsWith('http://') && !s.startsWith('https://')) return false
+  if (isGoogleSerpRedirectUrl(s)) return false
+  if (/[\s\u00a0\u203a\u00bb\u2026]/.test(s)) return false
+  try {
+    const u = new URL(s)
+    return u.hostname.includes('.')
+  } catch {
+    return false
+  }
+}
+
+/**
+ * DataForSEO sometimes returns breadcrumb as `https://example.com › page-title…`
+ * (display text, not a fetchable URL). Pull a real landing URL when possible.
+ */
+export function landingUrlFromSerpHint(hint: string): string {
+  const s = hint.trim()
+  if (!s) return ''
+  if (isValidLandingHttpUrl(s)) return s
+  const candidate = extractSerpHintHostCandidate(s)
+  if (!candidate) return ''
+  if (isValidLandingHttpUrl(candidate)) return candidate
+  if (/^[a-z0-9.-]+\.[a-z]{2,}$/i.test(candidate)) {
+    const bare = `https://${candidate}`
+    return isValidLandingHttpUrl(bare) ? bare : ''
+  }
+  return ''
+}
+
 /** Prefer a real landing URL when DataForSEO returns a google.com redirect wrapper. */
 export function canonicalOrganicResultUrl(item: OrganicSerpItem): string {
   const raw = typeof item.url === 'string' ? item.url.trim() : ''
-  if (raw && !isGoogleSerpRedirectUrl(raw)) return raw
+  const unwrapped = raw ? unwrapGoogleSerpRedirectUrl(raw) : ''
+  if (unwrapped && isValidLandingHttpUrl(unwrapped)) return unwrapped
+  if (raw && isValidLandingHttpUrl(raw)) return raw
 
-  for (const hint of [item.breadcrumb, item.website_name]) {
-    const s = typeof hint === 'string' ? hint.trim() : ''
-    if (!s) continue
-    if (s.startsWith('http') && !isGoogleSerpRedirectUrl(s)) return s
-    if (/^[a-z0-9.-]+\.[a-z]{2,}/i.test(s) && !s.includes(' ')) {
-      return s.startsWith('http') ? s : `https://${s}`
-    }
+  for (const hint of [item.breadcrumb, item.website_name, raw]) {
+    const resolved = typeof hint === 'string' ? landingUrlFromSerpHint(hint) : ''
+    if (resolved) return resolved
   }
 
   const fromDomain = typeof item.domain === 'string' ? item.domain.trim() : ''
@@ -180,11 +257,12 @@ export function canonicalOrganicResultUrl(item: OrganicSerpItem): string {
     if (host && host !== 'google.com') return `https://${host}/`
   }
 
-  return raw
+  return isValidLandingHttpUrl(raw) ? raw : ''
 }
 
 export function organicSerpItemHostHints(item: OrganicSerpItem): string[] {
-  const candidates = [item.url, item.breadcrumb, item.website_name, item.domain]
+  const unwrapped = typeof item.url === 'string' ? unwrapGoogleSerpRedirectUrl(item.url) : ''
+  const candidates = [unwrapped, item.url, item.breadcrumb, item.website_name, item.domain]
   const seen = new Set<string>()
   const out: string[] = []
   for (const raw of candidates) {
@@ -202,8 +280,12 @@ export function serpItemMatchesTrackedDomain(
   options?: HostMatchOptions,
 ): { matched: boolean; matchHost: string } {
   for (const hint of organicSerpItemHostHints(item)) {
-    if (hostsMatch(hint, trackedDomain, options)) {
-      return { matched: true, matchHost: normalizeRankingHostname(hint) }
+    const candidates = [hint, landingUrlFromSerpHint(hint), extractSerpHintHostCandidate(hint)]
+    for (const candidate of candidates) {
+      if (!candidate) continue
+      if (hostsMatch(candidate, trackedDomain, options)) {
+        return { matched: true, matchHost: normalizeRankingHostname(candidate) }
+      }
     }
   }
   return { matched: false, matchHost: '' }

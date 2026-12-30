@@ -103,6 +103,18 @@ export default defineNuxtConfig({
     '/crm/**': { headers: { 'cache-control': 'no-store, must-revalidate' } },
     '/admin/**': { headers: { 'cache-control': 'no-store, must-revalidate' } },
   },
+  hooks: {
+    // Cloudflare answers `<link rel="prefetch" href="/_nuxt/*.js">` with 503 (cf-speculation-refused).
+    // Keep the real module scripts; only drop the prefetch tags.
+    'render:html'(html) {
+      html.head = html.head.filter((tag) => {
+        if (tag.tag !== 'link') return true
+        const rel = tag.attrs?.rel
+        const href = String(tag.attrs?.href ?? '')
+        return !(rel === 'prefetch' && href.includes('/_nuxt/'))
+      })
+    },
+  },
   nitro: {
     compressPublicAssets: true,
   },

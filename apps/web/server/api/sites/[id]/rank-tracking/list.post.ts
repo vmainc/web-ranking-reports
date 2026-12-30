@@ -1,6 +1,7 @@
 import { getRouterParam } from 'h3'
 import { getAdminPb, adminAuth, getUserIdFromRequest, assertSiteOwnership } from '~/server/utils/pbServer'
-import { fetchGoogleAdsSearchVolumes, getDataForSeoCredentials } from '~/server/utils/dataforseo'
+import { fetchGoogleAdsSearchVolumesDetailed, getDataForSeoCredentials } from '~/server/utils/dataforseo'
+import { ensureRankKeywordSearchVolumeField } from '~/server/utils/ensureRankKeywordSearchVolumeField'
 import { assertPlanLimit } from '~/server/utils/planGuard'
 import { getRankTrackingKeywordLimitContext } from '~/server/utils/rankTrackingLimits'
 import { normalizeKeywordList, keywordDedupeKey } from '~/server/utils/keywordNormalize'
@@ -37,6 +38,11 @@ export default defineEventHandler(async (event) => {
   const pb = getAdminPb()
   await adminAuth(pb)
   const site = await assertSiteOwnership(pb, siteId, userId)
+  try {
+    await ensureRankKeywordSearchVolumeField(pb)
+  } catch (e) {
+    console.error('[rank-tracking] could not ensure search_volume field', e)
+  }
 
   let existing: { id: string; keyword?: string }[]
   try {
@@ -90,12 +96,17 @@ export default defineEventHandler(async (event) => {
 
   // Fetch monthly volume once on keyword creation and persist it on the row.
   let volumeByNorm = new Map<string, number>()
+  let volumeError: string | undefined
   const creds = await getDataForSeoCredentials(pb)
   if (creds) {
     try {
-      volumeByNorm = await fetchGoogleAdsSearchVolumes(creds, toCreate)
-    } catch {
+      const volumeResult = await fetchGoogleAdsSearchVolumesDetailed(creds, toCreate)
+      volumeByNorm = volumeResult.volumes
+      volumeError = volumeResult.error
+    } catch (e) {
       volumeByNorm = new Map()
+      volumeError = e instanceof Error ? e.message : String(e)
+      console.error('[rank-tracking] volume lookup on keyword add failed', volumeError)
     }
   }
 
@@ -172,5 +183,6 @@ export default defineEventHandler(async (event) => {
     totalKeywords: existing.length + created.length,
     ranksFetched: 0,
     rankFetchPending,
+    volumeError,
   }
 })

@@ -80,8 +80,8 @@ export default defineEventHandler(async (event) => {
       .filter((r) => {
         const id = extractRankingIdentity(r)
         if (!id) {
-          // Legacy snapshots: include only when current context is US desktop baseline
-          return ctx.locationCode === 2840 && ctx.device === 'desktop' && ctx.languageCode === 'en'
+          // Legacy snapshots without identity columns still belong to the current series.
+          return true
         }
         return rankingIdentitiesEqual(id, {
           locationCode: ctx.locationCode,
@@ -129,7 +129,7 @@ export default defineEventHandler(async (event) => {
         .filter((r) => {
           const id = extractRankingIdentity(r)
           if (!id) {
-            return ctx.locationCode === 2840 && ctx.device === 'desktop' && ctx.languageCode === 'en'
+            return true
           }
           return rankingIdentitiesEqual(id, {
             locationCode: ctx.locationCode,

@@ -17,6 +17,8 @@ describe('normalizeRankingHostname', () => {
     expect(normalizeRankingHostname('https://www.example.com/page/')).toBe(expected)
     expect(normalizeRankingHostname('example.com/page')).toBe(expected)
     expect(normalizeRankingHostname('HTTPS://Example.COM/foo?x=1#y')).toBe(expected)
+    expect(normalizeRankingHostname('https://example.com › services › plumbing')).toBe(expected)
+    expect(normalizeRankingHostname('www.example.com › blog')).toBe(expected)
   })
 
   it('handles uppercase and trailing slashes', () => {
@@ -169,6 +171,70 @@ describe('selectOrganicDomainMatches', () => {
         domain: 'google.com',
       }),
     ).toBe('https://www.example.com/services')
+  })
+
+  it('unwraps google.com/url?q= destination before matching', () => {
+    const items = [
+      {
+        type: 'organic' as const,
+        rank_group: 17,
+        rank_absolute: 21,
+        domain: 'google.com',
+        url: 'https://www.google.com/url?q=https://virtualmarketadvantage.com/seo&sa=U',
+        title: 'SEO',
+      },
+    ]
+    const matches = selectOrganicDomainMatches(items, 'virtualmarketadvantage.com')
+    expect(matches).toHaveLength(1)
+    expect(matches[0]!.organicPosition).toBe(17)
+    expect(canonicalOrganicResultUrl(items[0]!)).toBe('https://virtualmarketadvantage.com/seo')
+  })
+
+  it('unwraps google.com/goto?url= when the param is a real destination URL', () => {
+    const items = [
+      {
+        type: 'organic' as const,
+        rank_group: 9,
+        rank_absolute: 12,
+        domain: 'google.com',
+        url: 'https://google.com/goto?url=https%3A%2F%2Fwww.virtualmarketadvantage.com%2F',
+        title: 'Home',
+      },
+    ]
+    const matches = selectOrganicDomainMatches(items, 'virtualmarketadvantage.com')
+    expect(matches).toHaveLength(1)
+    expect(matches[0]!.matchHost).toBe('virtualmarketadvantage.com')
+  })
+
+  it('matches breadcrumb display text with › separators', () => {
+    const items = [
+      {
+        type: 'organic' as const,
+        rank_group: 42,
+        rank_absolute: 48,
+        domain: 'google.com',
+        url: 'https://google.com/goto?url=CAESabc',
+        breadcrumb: 'https://virtualmarketadvantage.com › seo-kansas-city',
+        website_name: 'Virtual Market Advantage',
+        title: 'Kansas City SEO',
+      },
+    ]
+    const matches = selectOrganicDomainMatches(items, 'virtualmarketadvantage.com')
+    expect(matches).toHaveLength(1)
+    expect(matches[0]!.organicPosition).toBe(42)
+    expect(matches[0]!.matchHost).toBe('virtualmarketadvantage.com')
+  })
+
+  it('canonicalOrganicResultUrl extracts host from breadcrumb display text', () => {
+    expect(
+      canonicalOrganicResultUrl({
+        type: 'organic',
+        url: 'https://google.com/goto?url=CAESabc',
+        breadcrumb: 'https://virtualmarketadvantage.com › seo-kansas-city',
+        domain: 'google.com',
+        website_name: 'Virtual Market Advantage',
+      }),
+    ).toBe('https://virtualmarketadvantage.com')
   })
 
   it('matches via breadcrumb when url/domain are google.com wrappers', () => {

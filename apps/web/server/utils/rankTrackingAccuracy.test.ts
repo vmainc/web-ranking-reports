@@ -40,24 +40,26 @@ describe('rankPositionDisplay', () => {
     expect(d.label).toBe('100+')
   })
 
-  it('shows Retry for incomplete SERP depth', () => {
+  it('shows the incomplete SERP reason instead of a bare Retry/Error label', () => {
     const d = rankPositionDisplay({
       position: 0,
       rankingStatus: 'incomplete',
       error: 'Incomplete SERP: only 8 organic results',
     })
     expect(d.kind).toBe('error')
-    expect(d.label).toBe('Retry')
+    expect(d.label).toContain('Incomplete SERP')
+    expect(d.title).toMatch(/Incomplete SERP/)
   })
 
-  it('shows Error for api failures even if position is 0', () => {
+  it('shows the underlying api failure reason instead of a bare Error label', () => {
     const d = rankPositionDisplay({
       position: 0,
       rankingStatus: 'api_error',
       error: 'timeout',
     })
     expect(d.kind).toBe('error')
-    expect(d.label).toBe('Error')
+    expect(d.label).toBe('timeout')
+    expect(d.title).toBe('timeout')
   })
 
   it('shows refresh hint when location series needs a new fetch', () => {

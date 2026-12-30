@@ -129,6 +129,22 @@ describe('parseSerpRankResponse', () => {
     expect(result.error).toMatch(/Task error/)
   })
 
+  it('marks incomplete on transient 40101 internal SE server error with no items', () => {
+    const data = {
+      status_code: 20000,
+      tasks: [
+        {
+          status_code: 40101,
+          status_message: 'Internal SE Server Error.',
+          result: [{ items: [] }],
+        },
+      ],
+    }
+    const result = parseSerpRankResponse(data as Parameters<typeof parseSerpRankResponse>[0], makeArgs())
+    expect(result.rankingStatus).toBe('incomplete')
+    expect(result.error).toMatch(/Internal SE Server Error/)
+  })
+
   it('marks incomplete on transient partial task failure with no items', () => {
     const data = {
       status_code: 20000,
@@ -207,6 +223,49 @@ describe('parseSerpRankResponse', () => {
     expect(result.rankingStatus).toBe('ranked')
     expect(result.position).toBe(6)
     expect(result.url).toBe('https://example.com/page')
+  })
+
+  it('finds ranked domain when breadcrumb is display text with › separators', () => {
+    const data = {
+      status_code: 20000,
+      tasks: [
+        {
+          status_code: 20000,
+          result: [
+            {
+              location_code: 1015662,
+              items: Array.from({ length: 25 }, (_, i) =>
+                i === 8
+                  ? {
+                      type: 'organic',
+                      rank_group: 42,
+                      rank_absolute: 50,
+                      domain: 'google.com',
+                      url: 'https://google.com/goto?url=abc',
+                      breadcrumb: 'https://virtualmarketadvantage.com › virtual-advantage',
+                      website_name: 'Virtual Market Advantage',
+                    }
+                  : organic(i + 1, `https://other-${i}.com/`, `other-${i}.com`),
+              ),
+            },
+          ],
+        },
+      ],
+    }
+    const result = parseSerpRankResponse(
+      data as Parameters<typeof parseSerpRankResponse>[0],
+      makeArgs({
+        targetDomain: 'virtualmarketadvantage.com',
+        normalizedHostname: 'virtualmarketadvantage.com',
+        dataForSeoTarget: '*virtualmarketadvantage.com*',
+        usedApiTargetFilter: false,
+        locationCode: 1015662,
+        locationLabel: 'Kansas City,Missouri,United States',
+      }),
+    )
+    expect(result.rankingStatus).toBe('ranked')
+    expect(result.position).toBe(42)
+    expect(result.url).toBe('https://virtualmarketadvantage.com')
   })
 
   it('preserves location code through the pipeline', () => {
