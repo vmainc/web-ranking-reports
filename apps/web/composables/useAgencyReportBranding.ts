@@ -1,29 +1,29 @@
 /**
- * Report builder / preview CSS variables — always driven by Agency → Report branding colors
- * (`/api/agency/branding`), not per-report theme swatches.
+ * Report builder / preview CSS variables — Agency → Report branding colors,
+ * optionally overlaid with Site settings → Report brand colors.
  */
-export type AgencyReportColors = {
-  primary: string
-  accent: string
-  text: string
-  surface: string
-}
+import {
+  DEFAULT_REPORT_BRAND_COLORS,
+  reportBrandCssVars,
+  type ReportBrandColors,
+} from '~/utils/reportBrandColors'
 
-const FALLBACK: AgencyReportColors = {
-  primary: '#2563EB',
-  accent: '#1D4ED8',
-  text: '#0F172A',
-  surface: '#FFFFFF',
-}
+export type AgencyReportColors = ReportBrandColors
+
+const FALLBACK: AgencyReportColors = { ...DEFAULT_REPORT_BRAND_COLORS }
 
 export function useAgencyReportBranding() {
   const colors = ref<AgencyReportColors | null>(null)
 
-  async function load(opts?: { headers?: Record<string, string> }) {
+  async function load(opts?: { headers?: Record<string, string>; siteId?: string | null }) {
     try {
+      const siteId = opts?.siteId?.trim() || ''
+      const url = siteId
+        ? `/api/agency/branding?siteId=${encodeURIComponent(siteId)}`
+        : '/api/agency/branding'
       const res = await $fetch<{
         colors?: { primary?: string; accent?: string; text?: string; surface?: string }
-      }>('/api/agency/branding', opts?.headers ? { headers: opts.headers } : undefined)
+      }>(url, opts?.headers ? { headers: opts.headers } : undefined)
       const c = res?.colors
       colors.value = {
         primary: (c?.primary || FALLBACK.primary).trim(),
@@ -36,15 +36,7 @@ export function useAgencyReportBranding() {
     }
   }
 
-  const cssVars = computed(() => {
-    const c = colors.value ?? FALLBACK
-    return {
-      '--report-primary': c.primary,
-      '--report-accent': c.accent,
-      '--report-text': c.text,
-      '--report-surface': c.surface,
-    } as Record<string, string>
-  })
+  const cssVars = computed(() => reportBrandCssVars(colors.value ?? FALLBACK))
 
   return { colors, load, cssVars }
 }

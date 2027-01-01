@@ -48,6 +48,8 @@ export interface Site {
   /** Cached LLM Mentions / AI visibility snapshot from DataForSEO. */
   ai_visibility_snapshot?: Record<string, unknown> | null
   rank_tracking_config?: Record<string, unknown> | null
+  /** Optional per-site report colors; empty fields fall back to agency branding. */
+  report_branding?: { primary?: string; accent?: string; text?: string } | null
   trial_ends_at?: string | null
   stripe_customer_id?: string | null
   stripe_subscription_id?: string | null

@@ -49,6 +49,98 @@
         </div>
       </section>
 
+      <!-- Report brand colors -->
+      <section class="mb-10 rounded-xl border border-surface-200 bg-white p-6 shadow-card">
+        <h2 class="mb-2 text-lg font-medium text-surface-900">Report brand colors</h2>
+        <p class="mb-4 text-sm text-surface-500">
+          Optional colors for this site’s client reports. Leave a field empty to use
+          <NuxtLink to="/agency" class="font-medium text-primary-600 hover:underline">Agency → Report branding colors</NuxtLink>.
+        </p>
+        <div class="grid gap-4 sm:grid-cols-3">
+          <div>
+            <label class="block text-sm font-medium text-surface-700">Primary</label>
+            <div class="mt-1 flex items-center gap-2">
+              <input
+                :value="siteColorPickerValue('primary')"
+                type="color"
+                class="h-9 w-12 rounded border border-surface-200 bg-white p-1"
+                :disabled="site?.canWrite === false || brandSaving"
+                @input="onSiteColorPicker('primary', $event)"
+              />
+              <input
+                v-model="siteBrandForm.primary"
+                type="text"
+                maxlength="7"
+                placeholder="Agency default"
+                class="w-full rounded-lg border border-surface-300 px-3 py-2 text-sm"
+                :disabled="site?.canWrite === false || brandSaving"
+              />
+            </div>
+          </div>
+          <div>
+            <label class="block text-sm font-medium text-surface-700">Accent</label>
+            <div class="mt-1 flex items-center gap-2">
+              <input
+                :value="siteColorPickerValue('accent')"
+                type="color"
+                class="h-9 w-12 rounded border border-surface-200 bg-white p-1"
+                :disabled="site?.canWrite === false || brandSaving"
+                @input="onSiteColorPicker('accent', $event)"
+              />
+              <input
+                v-model="siteBrandForm.accent"
+                type="text"
+                maxlength="7"
+                placeholder="Agency default"
+                class="w-full rounded-lg border border-surface-300 px-3 py-2 text-sm"
+                :disabled="site?.canWrite === false || brandSaving"
+              />
+            </div>
+          </div>
+          <div>
+            <label class="block text-sm font-medium text-surface-700">Text <span class="font-normal text-surface-400">(optional)</span></label>
+            <div class="mt-1 flex items-center gap-2">
+              <input
+                :value="siteColorPickerValue('text')"
+                type="color"
+                class="h-9 w-12 rounded border border-surface-200 bg-white p-1"
+                :disabled="site?.canWrite === false || brandSaving"
+                @input="onSiteColorPicker('text', $event)"
+              />
+              <input
+                v-model="siteBrandForm.text"
+                type="text"
+                maxlength="7"
+                placeholder="Agency default"
+                class="w-full rounded-lg border border-surface-300 px-3 py-2 text-sm"
+                :disabled="site?.canWrite === false || brandSaving"
+              />
+            </div>
+          </div>
+        </div>
+        <div v-if="site?.canWrite !== false" class="mt-4 flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            class="rounded-lg bg-primary-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-primary-500 disabled:opacity-50"
+            :disabled="brandSaving"
+            @click="saveSiteBrandColors"
+          >
+            {{ brandSaving ? 'Saving…' : 'Save report colors' }}
+          </button>
+          <button
+            type="button"
+            class="rounded-lg border border-surface-300 bg-white px-4 py-2 text-sm font-semibold text-surface-700 hover:bg-surface-50 disabled:opacity-50"
+            :disabled="brandSaving"
+            @click="resetSiteBrandColors"
+          >
+            Reset to agency defaults
+          </button>
+          <p v-if="brandSaveError" class="text-sm text-red-600">{{ brandSaveError }}</p>
+          <p v-else-if="brandSaveSuccess" class="text-sm text-green-600">Saved.</p>
+        </div>
+        <p v-else class="mt-3 text-xs text-surface-500">You have read-only access. Ask your agency to change report colors.</p>
+      </section>
+
       <!-- Editable site name & domain -->
       <section v-if="site.canWrite !== false" class="mb-10 rounded-2xl border border-surface-200 bg-white p-6 shadow-sm">
         <h2 class="text-lg font-semibold text-surface-900">Site details</h2>
@@ -358,6 +450,105 @@ const logoInput = ref<HTMLInputElement | null>(null)
 const logoError = ref('')
 const logoSuccess = ref(false)
 const logoUploading = ref(false)
+const siteBrandForm = ref({ primary: '', accent: '', text: '' })
+const agencyBrandColors = ref({ primary: '#2563EB', accent: '#1D4ED8', text: '#0F172A', surface: '#FFFFFF' })
+const brandSaving = ref(false)
+const brandSaveError = ref('')
+const brandSaveSuccess = ref(false)
+
+function siteColorPickerValue(key: 'primary' | 'accent' | 'text'): string {
+  const raw = siteBrandForm.value[key].trim()
+  if (/^#?[0-9a-fA-F]{6}$/.test(raw)) return raw.startsWith('#') ? raw : `#${raw}`
+  return agencyBrandColors.value[key]
+}
+
+function onSiteColorPicker(key: 'primary' | 'accent' | 'text', event: Event) {
+  siteBrandForm.value[key] = (event.target as HTMLInputElement).value
+}
+
+async function loadSiteBrandColors() {
+  if (!site.value) return
+  brandSaveError.value = ''
+  try {
+    const res = await $fetch<{
+      agency?: Partial<typeof agencyBrandColors.value>
+      site?: { primary?: string; accent?: string; text?: string }
+    }>(`/api/sites/${site.value.id}/report-branding`, { headers: authHeaders() })
+    agencyBrandColors.value = {
+      primary: String(res.agency?.primary || agencyBrandColors.value.primary),
+      accent: String(res.agency?.accent || agencyBrandColors.value.accent),
+      text: String(res.agency?.text || agencyBrandColors.value.text),
+      surface: String(res.agency?.surface || agencyBrandColors.value.surface),
+    }
+    siteBrandForm.value = {
+      primary: res.site?.primary || '',
+      accent: res.site?.accent || '',
+      text: res.site?.text || '',
+    }
+  } catch (e: unknown) {
+    const err = e as { data?: { message?: string }; message?: string }
+    brandSaveError.value = err?.data?.message ?? err?.message ?? 'Could not load report colors.'
+  }
+}
+
+async function saveSiteBrandColors() {
+  if (!site.value || brandSaving.value) return
+  brandSaving.value = true
+  brandSaveError.value = ''
+  brandSaveSuccess.value = false
+  try {
+    const res = await $fetch<{ site?: { primary?: string; accent?: string; text?: string } }>(
+      `/api/sites/${site.value.id}/report-branding`,
+      {
+        method: 'PATCH',
+        headers: authHeaders(),
+        body: {
+          primary: siteBrandForm.value.primary,
+          accent: siteBrandForm.value.accent,
+          text: siteBrandForm.value.text,
+        },
+      },
+    )
+    siteBrandForm.value = {
+      primary: res.site?.primary || '',
+      accent: res.site?.accent || '',
+      text: res.site?.text || '',
+    }
+    brandSaveSuccess.value = true
+    setTimeout(() => {
+      brandSaveSuccess.value = false
+    }, 2500)
+  } catch (e: unknown) {
+    const err = e as { data?: { message?: string }; message?: string }
+    brandSaveError.value = err?.data?.message ?? err?.message ?? 'Could not save report colors.'
+  } finally {
+    brandSaving.value = false
+  }
+}
+
+async function resetSiteBrandColors() {
+  if (!site.value || brandSaving.value) return
+  brandSaving.value = true
+  brandSaveError.value = ''
+  brandSaveSuccess.value = false
+  try {
+    await $fetch(`/api/sites/${site.value.id}/report-branding`, {
+      method: 'PATCH',
+      headers: authHeaders(),
+      body: { reset: true },
+    })
+    siteBrandForm.value = { primary: '', accent: '', text: '' }
+    brandSaveSuccess.value = true
+    setTimeout(() => {
+      brandSaveSuccess.value = false
+    }, 2500)
+  } catch (e: unknown) {
+    const err = e as { data?: { message?: string }; message?: string }
+    brandSaveError.value = err?.data?.message ?? err?.message ?? 'Could not reset report colors.'
+  } finally {
+    brandSaving.value = false
+  }
+}
 const confirmDelete = ref(false)
 const deleting = ref(false)
 const deleteError = ref('')
@@ -648,7 +839,7 @@ async function init() {
   pending.value = true
   try {
     await loadSite()
-    await Promise.all([loadIntegrations(), loadGoogleStatus()])
+    await Promise.all([loadIntegrations(), loadGoogleStatus(), loadSiteBrandColors()])
     await loadOtherConnectedSite()
     loadDomainInfo().catch(() => {})
     await loadLogo()

@@ -10,6 +10,7 @@ import {
 const props = defineProps<{
   model: ReportBuilderModel
   siteName: string
+  siteId?: string
 }>()
 
 const emit = defineEmits<{
@@ -22,7 +23,7 @@ const agencyLogoUrl = ref('')
 const agencyName = ref('')
 
 onMounted(async () => {
-  await loadAgencyBranding()
+  await loadAgencyBranding({ siteId: props.siteId })
   try {
     const res = await $fetch<{ name?: string; hasCustomLogo?: boolean }>('/api/agency/branding')
     agencyName.value = res.name?.trim() || 'Your agency'

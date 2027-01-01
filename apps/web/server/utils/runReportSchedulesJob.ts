@@ -14,6 +14,7 @@ import { reportHasSchedulableLayout } from '~/utils/reportBuilderPayload'
 import { sendReportViaAgencyProvider } from '~/server/services/email/sendReportViaAgencyProvider'
 import { EmailDeliveryError } from '~/server/services/email/types'
 import { getAgencyEmailIntegration } from '~/server/services/email/agencyEmailIntegration'
+import { loadResolvedReportBrandColors } from '~/server/utils/reportBrandColors'
 
 type ScheduleRow = {
   id: string
@@ -196,6 +197,7 @@ export async function runReportSchedulesJob(): Promise<void> {
           const pdfErrText = pdfErr instanceof Error ? pdfErr.message.slice(0, 300) : 'PDF attachment generation failed'
           console.warn(`[report-schedules-cron] PDF attachment failed for schedule=${row.id}: ${pdfErrText}`)
         }
+        const brand = await loadResolvedReportBrandColors(pb, { siteId, ownerId: ownerUserId })
         const resolved = resolveReportDeliveryEmail({
           settings: deliverySettings,
           siteName,
@@ -204,6 +206,7 @@ export async function runReportSchedulesJob(): Promise<void> {
           appName,
           openReportUrl,
           trackingPixelUrl: openEmailUrl,
+          primaryColor: brand.colors.primary,
         })
         const subject = scheduleSubjectRaw
           ? renderTemplate(scheduleSubjectRaw, { site: siteName, date: dateLabel, reportTitle }).slice(0, 200)

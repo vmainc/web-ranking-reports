@@ -1,8 +1,9 @@
 import { getAdminPb, adminAuth, getUserIdFromRequest } from '~/server/utils/pbServer'
 import { BRANDING_KEY, DEFAULT_BRANDING, normalizeHex, brandingKeyForOwner } from '~/server/utils/branding'
 import { resolveTimeZoneFromAddress, isValidIanaTimeZone } from '~/server/utils/timezoneByAddress'
-import { getWorkspaceContext } from '~/server/utils/workspace'
+import { getWorkspaceContext, assertSiteAccess } from '~/server/utils/workspace'
 import { userCanUseAgencyWhiteLabel } from '~/server/services/subscriptions'
+import { loadResolvedReportBrandColors } from '~/server/utils/reportBrandColors'
 
 interface BrandingColors {
   primary: string
@@ -21,8 +22,9 @@ export default defineEventHandler(async (event) => {
   let ownerId = ''
 
   let hasCustomLogo = false
+  let userId: string | null = null
   try {
-    const userId = await getUserIdFromRequest(event).catch(() => null)
+    userId = await getUserIdFromRequest(event).catch(() => null)
     if (userId) {
       const ctx = await getWorkspaceContext(pb, userId).catch(() => null)
       ownerId = ctx?.ownerId || userId
@@ -37,6 +39,12 @@ export default defineEventHandler(async (event) => {
     hasCustomLogo = false
   }
 
+  const query = getQuery(event)
+  const siteId = typeof query.siteId === 'string' ? query.siteId.trim() : ''
+  if (siteId && userId) {
+    await assertSiteAccess(pb, siteId, userId, false, { skipBillingCheck: true })
+  }
+
   try {
     const key = ownerId ? brandingKeyForOwner(ownerId) : BRANDING_KEY
     const row = await pb.collection('app_settings').getFirstListItem<{ value?: Partial<BrandingColors> }>(`key="${key}"`)
@@ -46,20 +54,27 @@ export default defineEventHandler(async (event) => {
     const timezone = isValidIanaTimeZone(timezoneRaw)
       ? timezoneRaw
       : await resolveTimeZoneFromAddress(address)
+    const agencyColors = {
+      primary: normalizeHex(value.primary) || DEFAULT_BRANDING.primary,
+      accent: normalizeHex(value.accent) || DEFAULT_BRANDING.accent,
+      text: normalizeHex(value.text) || DEFAULT_BRANDING.text,
+      surface: normalizeHex(value.surface) || DEFAULT_BRANDING.surface,
+    }
+    const resolved = siteId && userId
+      ? (await loadResolvedReportBrandColors(pb, { ownerId, siteId })).colors
+      : agencyColors
     return {
       name: typeof value.name === 'string' ? value.name.trim() : '',
       hasCustomLogo,
       address,
       phone: typeof value.phone === 'string' ? value.phone.trim() : '',
       timezone,
-      colors: {
-        primary: normalizeHex(value.primary) || DEFAULT_BRANDING.primary,
-        accent: normalizeHex(value.accent) || DEFAULT_BRANDING.accent,
-        text: normalizeHex(value.text) || DEFAULT_BRANDING.text,
-        surface: normalizeHex(value.surface) || DEFAULT_BRANDING.surface,
-      },
+      colors: resolved,
     }
   } catch {
-    return { name: '', hasCustomLogo, address: '', phone: '', timezone: 'America/Chicago', colors: DEFAULT_BRANDING }
+    const resolved = siteId && userId
+      ? (await loadResolvedReportBrandColors(pb, { ownerId, siteId })).colors
+      : DEFAULT_BRANDING
+    return { name: '', hasCustomLogo, address: '', phone: '', timezone: 'America/Chicago', colors: resolved }
   }
 })
