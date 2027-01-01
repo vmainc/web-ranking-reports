@@ -72,3 +72,23 @@ www.{$WEBRANKINGREPORTS_DOMAIN:webrankingreports.com} {
     }
   }
 }
+
+# MGE Studio Bridge (snapshot-only pilot) — loopback on host :8787
+bridge.webrankingreports.com {
+  header {
+    Strict-Transport-Security "max-age=31536000; includeSubDomains"
+    X-Content-Type-Options "nosniff"
+    -Server
+  }
+  reverse_proxy mge-studio-bridge-api:8787 {
+    transport http {
+      versions 1.1
+    }
+  }
+}
+
+# app.webrankingreports.com -> apex (permanent). Without this block Caddy has no
+# certificate for "app", so Cloudflare reports error 525 (SSL handshake failed).
+app.{$WEBRANKINGREPORTS_DOMAIN:webrankingreports.com} {
+  redir https://{$WEBRANKINGREPORTS_DOMAIN:webrankingreports.com}{uri} 308
+}

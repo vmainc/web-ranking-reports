@@ -114,7 +114,9 @@ If `STRIPE_SECRET_KEY` is not set, the app will fall back to the secret key save
 ```bash
 cd ~/web-ranking-reports
 git fetch origin main
-git clean -fd
+# Keep untracked PocketBase backups under apps/pb/. Abort if infra/ has local edits.
+git status --short -- infra/
+git clean -fd --exclude=.env --exclude=infra/.env --exclude=apps/pb/
 git reset --hard origin/main
 ```
 

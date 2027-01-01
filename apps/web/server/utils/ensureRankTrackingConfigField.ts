@@ -1,4 +1,5 @@
 import type PocketBase from 'pocketbase'
+import { isReadOnlyPbMigrationsError, logReadOnlySchemaEnsure } from '~/server/utils/pbSchemaEnsureError'
 
 const FIELD_NAME = 'rank_tracking_config'
 
@@ -27,5 +28,17 @@ export async function ensureSitesRankTrackingConfigField(pb: PocketBase): Promis
 
   const payload: Record<string, unknown> = { schema: fields }
   if (Array.isArray(col.fields)) payload.fields = fields
-  await pb.collections.update(col.id, payload)
+  try {
+    await pb.collections.update(col.id, payload)
+  } catch (e) {
+    if (isReadOnlyPbMigrationsError(e)) {
+      logReadOnlySchemaEnsure(
+        'rank-tracking',
+        'apps/pb/pb_migrations/1780700000_rank_tracking_context.js',
+        e,
+      )
+      return
+    }
+    throw e
+  }
 }

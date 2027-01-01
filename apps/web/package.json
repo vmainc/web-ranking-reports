@@ -22,7 +22,8 @@
     "pb:live": "npm run pb",
     "dev:stack": "bash scripts/start-local-dev.sh",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "check:prefetch": "node scripts/check-no-nuxt-prefetch.mjs"
   },
   "dependencies": {
     "@fortawesome/fontawesome-svg-core": "^7.2.0",

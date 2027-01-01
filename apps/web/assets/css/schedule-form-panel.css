@@ -1,10 +1,20 @@
-/* Teleported modals sit on body; use explicit panel styles (not dashboard-vibrant children). */
+/* Teleported modals sit on body; use explicit panel styles (not dashboard-vibrant children).
+   Default app theme is dark, so the panel itself must be dark with light labels. */
 .schedule-form-panel {
   color: #e2e8f0;
+  background-color: #0f172a !important;
+  border-color: #334155 !important;
+  color-scheme: dark;
 }
 
-.schedule-form-panel label {
-  color: #cbd5e1;
+.schedule-form-panel h3,
+.schedule-form-panel .text-surface-900 {
+  color: #f8fafc !important;
+}
+
+.schedule-form-panel label,
+.schedule-form-panel .text-surface-700 {
+  color: #e2e8f0 !important;
 }
 
 .schedule-form-panel input:not([type='checkbox']):not([type='radio']),
@@ -17,7 +27,7 @@
 
 .schedule-form-panel input:not([type='checkbox']):not([type='radio'])::placeholder,
 .schedule-form-panel textarea::placeholder {
-  color: #64748b !important;
+  color: #94a3b8 !important;
 }
 
 .schedule-form-panel input:not([type='checkbox']):not([type='radio']):focus,
@@ -38,16 +48,14 @@
   color: #94a3b8 !important;
 }
 
-.schedule-form-panel .text-surface-700 {
-  color: #cbd5e1 !important;
-}
-
-.schedule-form-panel .text-surface-900 {
-  color: #f8fafc !important;
-}
-
 .schedule-form-panel .border-surface-300 {
-  border-color: #475569 !important;
+  border-color: #64748b !important;
+}
+
+.schedule-form-panel button.border,
+.schedule-form-panel .hover\:bg-surface-50 {
+  color: #e2e8f0 !important;
+  border-color: #64748b !important;
 }
 
 .schedule-form-panel .hover\:bg-surface-50:hover {

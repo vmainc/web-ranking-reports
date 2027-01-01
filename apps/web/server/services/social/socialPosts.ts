@@ -136,9 +136,16 @@ export async function listSocialPostsForConnection(
     const exclusive = addDaysYmd(opts.until.slice(0, 10), 1)
     parts.push(`published_at < "${exclusive.replace(/"/g, '\\"')}"`)
   }
+  if (opts?.limit && opts.limit > 0 && opts.limit < 200) {
+    const page = await pb.collection(COLLECTIONS.socialPosts).getList<SocialPostRow>(1, opts.limit, {
+      filter: parts.join(' && '),
+      sort: '-published_at',
+    })
+    return page.items
+  }
   return pb.collection(COLLECTIONS.socialPosts).getFullList<SocialPostRow>({
     filter: parts.join(' && '),
     sort: '-published_at',
-    batch: opts?.limit && opts.limit < 200 ? opts.limit : 200,
+    batch: 200,
   })
 }

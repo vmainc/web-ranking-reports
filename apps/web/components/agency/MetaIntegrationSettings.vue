@@ -261,7 +261,7 @@
         class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
         @click.self="confirmDisconnect = false"
       >
-        <div class="w-full max-w-md rounded-xl bg-white p-6 shadow-lg">
+        <div class="app-light-surface w-full max-w-md rounded-xl bg-white p-6 shadow-lg">
           <h3 class="text-lg font-semibold text-surface-900">Disconnect Meta?</h3>
           <p class="mt-2 text-sm text-surface-600">
             Page Insights collection will stop until you reconnect. Historical snapshots are kept.

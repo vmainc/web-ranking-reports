@@ -73,6 +73,7 @@
           </p>
 
           <p v-else-if="facebook.connectedThroughMeta" class="text-sm text-emerald-800">Connected through Meta</p>
+          <p v-else-if="facebook.accessType === 'authenticated'" class="text-sm text-emerald-800">Connected through Meta</p>
           <p v-else class="text-sm text-surface-600">
             Public Tracking
             <span v-if="!publicProviderAvailable" class="block mt-1 text-surface-500">
@@ -82,6 +83,12 @@
 
           <p v-if="facebook.lastSyncedAt" class="text-xs text-surface-500">
             Last synced: {{ formatWhen(facebook.lastSyncedAt) }}
+          </p>
+          <p
+            v-if="facebook.status === 'error' && facebook.lastError"
+            class="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"
+          >
+            {{ facebook.lastError }}
           </p>
 
           <div v-if="summaryLoading" class="mt-4 text-sm text-surface-500">Loading Page Insights…</div>
@@ -257,6 +264,7 @@ type FacebookConn = {
   accessType: string
   status: string
   lastSyncedAt: string
+  lastError?: string
   connectedThroughMeta: boolean
 }
 
