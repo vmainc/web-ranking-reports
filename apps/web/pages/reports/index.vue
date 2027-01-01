@@ -23,7 +23,7 @@
             ? 'border-primary-600 text-primary-700'
             : 'border-transparent text-surface-600 hover:text-surface-900'
         "
-        @click="reportsTab = 'manual'"
+        @click="setReportsTab('manual')"
       >
         Manual Reports
       </button>
@@ -35,7 +35,7 @@
             ? 'border-primary-600 text-primary-700'
             : 'border-transparent text-surface-600 hover:text-surface-900'
         "
-        @click="reportsTab = 'automated'"
+        @click="setReportsTab('automated')"
       >
         Automated Reports
       </button>
@@ -76,22 +76,40 @@
       <div v-else-if="!reports.length" class="px-6 py-12 text-center">
         <p class="text-surface-500">No reports yet.</p>
       </div>
-      <div v-else class="overflow-hidden">
+      <div v-else class="overflow-x-auto">
         <table class="min-w-full divide-y divide-surface-200">
           <thead class="bg-surface-50">
             <tr>
-              <th class="px-6 py-3 text-left text-xs font-medium uppercase tracking-wide text-surface-500">Name</th>
-              <th class="px-6 py-3 text-left text-xs font-medium uppercase tracking-wide text-surface-500">Site</th>
-              <th class="px-6 py-3 text-left text-xs font-medium uppercase tracking-wide text-surface-500">Date</th>
-              <th class="px-6 py-3 text-right text-xs font-medium uppercase tracking-wide text-surface-500">Actions</th>
+              <UiSortableTableHeader
+                label="Name"
+                :active="manualSortKey === 'name'"
+                :direction="manualSortDir"
+                :aria-sort="manualAriaSort('name')"
+                @sort="toggleManualSort('name')"
+              />
+              <UiSortableTableHeader
+                label="Site"
+                :active="manualSortKey === 'site'"
+                :direction="manualSortDir"
+                :aria-sort="manualAriaSort('site')"
+                @sort="toggleManualSort('site')"
+              />
+              <UiSortableTableHeader
+                label="Date"
+                :active="manualSortKey === 'date'"
+                :direction="manualSortDir"
+                :aria-sort="manualAriaSort('date')"
+                @sort="toggleManualSort('date')"
+              />
+              <UiSortableTableHeader label="Actions" :sortable="false" align="right" />
             </tr>
           </thead>
           <tbody class="divide-y divide-surface-200 bg-white">
-            <tr v-for="r in reports" :key="r.id" class="transition-colors hover:bg-surface-50/50">
-              <td class="px-6 py-4 text-sm font-medium text-surface-900">{{ reportDisplayName(r) }}</td>
-              <td class="px-6 py-4 text-sm text-surface-600">{{ r.expand?.site?.name ?? '—' }}</td>
-              <td class="px-6 py-4 text-sm text-surface-600">{{ formatDate(r.period_start || r.created) }}</td>
-              <td class="px-6 py-4 text-right">
+            <tr v-for="r in sortedReports" :key="r.id" class="transition-colors hover:bg-surface-50/50">
+              <td class="px-4 py-4 text-sm font-medium text-surface-900 sm:px-6">{{ reportDisplayName(r) }}</td>
+              <td class="px-4 py-4 text-sm text-surface-600 sm:px-6">{{ r.expand?.site?.name ?? '—' }}</td>
+              <td class="whitespace-nowrap px-4 py-4 text-sm text-surface-600 sm:px-6">{{ formatDate(r.period_start || r.created) }}</td>
+              <td class="px-4 py-4 text-right sm:px-6">
                 <span class="inline-flex flex-wrap items-center gap-2">
                   <NuxtLink :to="`/reports/${r.id}/preview`" class="font-medium text-primary-600 hover:underline">View</NuxtLink>
                   <span class="text-surface-300" aria-hidden="true">|</span>
@@ -256,8 +274,12 @@ import {
 import { buildFullReportPages, DEFAULT_THEME } from '~/utils/reportBuilderFactory'
 import { serializeReportBuilder } from '~/utils/reportBuilderPayload'
 import { builderModelFromReport } from '~/services/reportBuilderService'
+import { sortRows, type SortValueKind } from '~/utils/tableSort'
+import { patchRouteQuery } from '~/utils/routeQueryPatch'
 
 const pb = usePocketbase()
+const route = useRoute()
+const router = useRouter()
 const { plan, loading, freeOwnerHomePath, refreshPlan } = useSubscriptionPlan()
 
 const hasAutomatedReports = computed(
@@ -286,9 +308,31 @@ const reportsBackLabel = computed(() => {
   return '← Back to Dashboard'
 })
 
-const reportsTab = ref<'manual' | 'automated'>('manual')
+function tabFromQuery(raw: unknown): 'manual' | 'automated' {
+  return raw === 'automated' ? 'automated' : 'manual'
+}
+
+const reportsTab = ref<'manual' | 'automated'>(tabFromQuery(route.query.tab))
 const sites = ref<SiteRecord[]>([])
 const reports = ref<(Report & { expand?: { site?: SiteRecord } })[]>([])
+
+const MANUAL_SORT_KEYS = ['name', 'site', 'date'] as const
+type ManualSortKey = (typeof MANUAL_SORT_KEYS)[number]
+type ManualReportRow = Report & { expand?: { site?: SiteRecord }; payload_json?: { name?: string } }
+
+const {
+  sortKey: manualSortKey,
+  sortDir: manualSortDir,
+  toggleSort: toggleManualSort,
+  ariaSort: manualAriaSort,
+} = useTableSort({
+  allowedKeys: MANUAL_SORT_KEYS,
+  defaultKey: 'date',
+  defaultDir: 'desc',
+  storageKey: 'wrr-reports-manual-sort',
+  queryKey: 'manualSort',
+  queryDir: 'manualDir',
+})
 const pending = ref(true)
 const showBuildReport = ref(false)
 const buildReportSiteId = ref('')
@@ -319,6 +363,25 @@ function formatDate(iso: string) {
     return iso
   }
 }
+
+function setReportsTab(tab: 'manual' | 'automated') {
+  reportsTab.value = tab
+  patchRouteQuery(router, route.query, { tab: tab === 'automated' ? 'automated' : undefined })
+}
+
+function manualSortValue(row: ManualReportRow, key: ManualSortKey): unknown {
+  if (key === 'name') return reportDisplayName(row)
+  if (key === 'site') return row.expand?.site?.name ?? ''
+  return row.period_start || row.created || ''
+}
+
+function manualSortKind(key: ManualSortKey): SortValueKind {
+  return key === 'date' ? 'timestamp' : 'string'
+}
+
+const sortedReports = computed(() =>
+  sortRows(reports.value, (row) => manualSortValue(row, manualSortKey.value), manualSortDir.value, manualSortKind(manualSortKey.value)),
+)
 
 function reportDisplayName(r: Report & { expand?: { site?: SiteRecord }; payload_json?: { name?: string } }): string {
   const name = r.payload_json?.name?.trim()
@@ -492,8 +555,15 @@ async function loadReports() {
 }
 
 watch(showAutomatedReportsUi, (allowed) => {
-  if (!allowed && reportsTab.value === 'automated') reportsTab.value = 'manual'
+  if (!allowed && reportsTab.value === 'automated') setReportsTab('manual')
 })
+
+watch(
+  () => route.query.tab,
+  (tab) => {
+    reportsTab.value = tabFromQuery(tab)
+  },
+)
 
 onMounted(async () => {
   await refreshPlan()
