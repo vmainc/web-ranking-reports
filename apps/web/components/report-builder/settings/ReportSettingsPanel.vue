@@ -5,6 +5,7 @@ import ReportDeliveryEmailSection from '~/components/report-builder/settings/Rep
 defineProps<{
   model: ReportBuilderModel | null
   siteName?: string
+  siteId?: string
 }>()
 
 const emit = defineEmits<{
@@ -18,7 +19,14 @@ const emit = defineEmits<{
       <h2 class="text-xs font-semibold uppercase tracking-wide text-surface-500">Report</h2>
       <p class="mt-1 text-xs text-surface-500">
         Title and optional logo URL for this layout. <strong class="font-medium text-surface-700">Report colors</strong> (primary, accent, text,
-        surface) always follow
+        surface) follow this site’s
+        <NuxtLink
+          v-if="siteId"
+          :to="`/sites/${siteId}/settings`"
+          class="font-medium text-primary-600 hover:underline"
+        >Report brand colors</NuxtLink>
+        <span v-else>Report brand colors</span>
+        when set, otherwise
         <NuxtLink to="/agency" class="font-medium text-primary-600 hover:underline">Agency → Report branding colors</NuxtLink>.
       </p>
     </div>
@@ -80,6 +88,7 @@ const emit = defineEmits<{
     <ReportDeliveryEmailSection
       :model="model"
       :site-name="siteName ?? ''"
+      :site-id="siteId ?? ''"
       @update="(patch) => emit('updateReport', { deliveryEmail: { ...model.deliveryEmail, ...patch } })"
     />
   </div>

@@ -74,17 +74,16 @@ async function load() {
     return
   }
   try {
-    const [report] = await Promise.all([
-      getReportById(rid, getHeaders()) as Promise<
-        Report & {
-          expand?: { site?: SiteRecord }
-          payload_json?: Record<string, unknown>
-        }
-      >,
-      loadAgencyBranding({ headers: getHeaders() }),
-    ])
+    const report = (await getReportById(rid, getHeaders())) as Report & {
+      expand?: { site?: SiteRecord }
+      payload_json?: Record<string, unknown>
+    }
     workspaceOwnerPlan.value = report.workspaceOwnerPlan ?? null
     site.value = report.expand?.site ?? null
+    const previewSiteId =
+      site.value?.id ||
+      (typeof report.site === 'string' ? report.site : '')
+    await loadAgencyBranding({ headers: getHeaders(), siteId: previewSiteId })
     model.value = builderModelFromReport(report)
     agencyLogoVisible.value = true
   } catch (e) {
@@ -171,7 +170,11 @@ const agencyBrandingAllowed = computed(() => !forceWrrBranding.value && !whiteLa
       <NuxtLink to="/reports" class="text-sm font-semibold text-primary-600 hover:underline">Back to reports</NuxtLink>
     </div>
 
-    <main v-else class="report-document mx-auto w-full max-w-4xl flex-1 bg-white px-4 py-4 sm:px-6 sm:py-8 print:px-8 print:py-4">
+    <main
+      v-else
+      class="report-document mx-auto w-full max-w-4xl flex-1 bg-white px-4 py-4 sm:px-6 sm:py-8 print:px-8 print:py-4"
+      :style="reportStyleVars"
+    >
       <div
         class="report-preview-page rounded-2xl border border-surface-200 bg-white px-6 py-8 shadow-sm print:rounded-none print:border-0 print:bg-transparent print:shadow-none print:px-0 print:py-0"
       >
@@ -288,6 +291,11 @@ const agencyBrandingAllowed = computed(() => !forceWrrBranding.value && !whiteLa
 .report-preview-page :deep(.border-primary-600),
 .report-preview-page :deep(.border-primary-200) {
   border-color: var(--report-primary, #2563eb) !important;
+}
+.report-preview-page :deep(.decoration-primary-200),
+.report-preview-page :deep(.decoration-primary-300),
+.report-preview-page :deep(.decoration-primary-400) {
+  text-decoration-color: var(--report-accent, #1d4ed8) !important;
 }
 .report-preview-page :deep(.text-surface-900) {
   color: var(--report-text, #0f172a) !important;

@@ -319,7 +319,10 @@ async function loadAgencyLogo() {
 
 async function loadBrandingColors() {
   try {
-    const res = await $fetch<{ name?: string; colors?: Partial<typeof brandingColors.value> }>('/api/agency/branding')
+    const res = await $fetch<{ name?: string; colors?: Partial<typeof brandingColors.value> }>(
+      `/api/agency/branding?siteId=${encodeURIComponent(siteId.value)}`,
+      { headers: authHeaders() },
+    )
     const colors = res?.colors ?? {}
     agencyName.value = typeof res?.name === 'string' ? res.name : ''
     brandingColors.value = {

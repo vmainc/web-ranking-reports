@@ -15,6 +15,7 @@ import { mergeDeliveryEmailSettings } from '~/utils/reportDeliveryEmail'
 import { sendReportViaAgencyProvider } from '~/server/services/email/sendReportViaAgencyProvider'
 import { EmailDeliveryError } from '~/server/services/email/types'
 import { getAgencyEmailIntegration } from '~/server/services/email/agencyEmailIntegration'
+import { loadResolvedReportBrandColors } from '~/server/utils/reportBrandColors'
 
 function rangeLabel(range: string, compare: string): string {
   const c = compare !== 'none' ? ' (vs previous period)' : ''
@@ -127,12 +128,14 @@ export default defineEventHandler(async (event) => {
     }
   }
 
+  const brand = await loadResolvedReportBrandColors(pb, { siteId })
   const resolved = resolveReportDeliveryEmail({
     settings: { ...deliverySettings, showOpenLink: false },
     siteName: site.name,
     reportTitle,
     themeLogoUrl,
     appName,
+    primaryColor: brand.colors.primary,
   })
   const subject = resolved.subject
   const html = resolved.html

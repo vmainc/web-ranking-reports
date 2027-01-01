@@ -167,8 +167,15 @@ const { cssVars: agencyBrandingCss, load: loadAgencyBranding } = useAgencyReport
 
 onMounted(() => {
   builderReady.value = true
-  void loadAgencyBranding()
 })
+
+watch(
+  siteId,
+  (id) => {
+    void loadAgencyBranding({ headers: authHeaders(), siteId: id })
+  },
+  { immediate: true },
+)
 </script>
 
 <template>
@@ -312,7 +319,7 @@ onMounted(() => {
               </button>
             </div>
             <div v-show="isPageCanvasExpanded(page.id)" class="p-3" @click.self="selectPageAndExpand(page.id)">
-              <div class="report-document rounded-xl bg-white shadow-inner ring-1 ring-slate-200/80">
+              <div class="report-document rounded-xl bg-white shadow-inner ring-1 ring-slate-200/80" :style="agencyBrandingCss">
               <ReportCanvas
                 page-fit
                 :subsequent-sheet="pageIdx > 0"
@@ -367,6 +374,7 @@ onMounted(() => {
             v-if="!selectedModule"
             :model="model as ReportBuilderModel | null"
             :site-name="site?.name ?? ''"
+            :site-id="siteId ?? ''"
             @update-report="updateReport"
           />
           <ModuleSettingsPanel
