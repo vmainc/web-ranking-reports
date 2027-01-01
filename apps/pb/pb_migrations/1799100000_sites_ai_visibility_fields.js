@@ -5,7 +5,7 @@
  * Production PocketBase starts with an empty migrations dir and mounts
  * pb_migrations read-only, so Admin API schema updates fail. Apply with
  * PocketBase stopped:
- *   ./infra/run-pb-migration.sh 1799000000_sites_ai_visibility_fields.js
+ *   ./infra/run-pb-migration.sh 1799100000_sites_ai_visibility_fields.js
  *
  * Idempotent: skips any field that already exists.
  */

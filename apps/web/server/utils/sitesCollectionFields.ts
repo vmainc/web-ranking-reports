@@ -5,8 +5,8 @@ type FieldCarrier =
   | null
   | undefined
 
-export const AI_VISIBILITY_SNAPSHOT_MIGRATION = '1799000000_sites_ai_visibility_fields.js'
-export const AGENCY_PLANS_MIGRATION = '1799000100_created_agency_plans.js'
+export const AI_VISIBILITY_SNAPSHOT_MIGRATION = '1799100000_sites_ai_visibility_fields.js'
+export const AGENCY_PLANS_MIGRATION = '1799100100_created_agency_plans.js'
 
 export const AI_VISIBILITY_MIGRATION_HINT =
   `Apply PocketBase migration ${AI_VISIBILITY_SNAPSHOT_MIGRATION} with PocketBase stopped: ./infra/run-pb-migration.sh ${AI_VISIBILITY_SNAPSHOT_MIGRATION}`

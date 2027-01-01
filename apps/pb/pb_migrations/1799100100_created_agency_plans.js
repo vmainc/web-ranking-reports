@@ -3,7 +3,7 @@
  * Agency Planner saves. Nuxt writes through the admin SDK; collection rules stay locked.
  *
  * Production applies this with PocketBase stopped:
- *   ./infra/run-pb-migration.sh 1799000100_created_agency_plans.js
+ *   ./infra/run-pb-migration.sh 1799100100_created_agency_plans.js
  *
  * Idempotent: creates the collection when missing; otherwise adds any missing fields.
  */

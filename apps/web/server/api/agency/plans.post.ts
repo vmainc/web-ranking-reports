@@ -5,7 +5,7 @@ import type { AgencyPlannerInput, AgencyPlannerResult } from '~/server/utils/age
 import { AGENCY_PLANS_MIGRATION_HINT, assertCollectionExists } from '~/server/utils/sitesCollectionFields'
 
 const MISSING_COLLECTION_HINT =
-  'Agency Planner database table is missing on the server. Apply PocketBase migration 1799000100_created_agency_plans.js with PocketBase stopped: ./infra/run-pb-migration.sh 1799000100_created_agency_plans.js'
+  'Agency Planner database table is missing on the server. Apply PocketBase migration 1799100100_created_agency_plans.js with PocketBase stopped: ./infra/run-pb-migration.sh 1799100100_created_agency_plans.js'
 
 function sanitizePlanForStorage(plan: AgencyPlannerResult): AgencyPlannerResult {
   const goals = (Array.isArray(plan.goals) ? plan.goals : [])

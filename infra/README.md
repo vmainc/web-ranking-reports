@@ -99,11 +99,11 @@ Production starts PocketBase with an empty migrations directory, so new files ar
 
 ```bash
 # VPS: from repo root, after git pull. Back up PocketBase first.
-./infra/run-pb-migration.sh 1799000000_sites_ai_visibility_fields.js
-./infra/run-pb-migration.sh 1799000100_created_agency_plans.js
+./infra/run-pb-migration.sh 1799100000_sites_ai_visibility_fields.js
+./infra/run-pb-migration.sh 1799100100_created_agency_plans.js
 ```
 
-`1799000000_sites_ai_visibility_fields.js` adds `sites.ai_visibility_snapshot`, `sites.backlinks_snapshot`, `sites.ai_visibility_history`, and `sites.ai_visibility_monthly_refresh`. `1799000100_created_agency_plans.js` creates `agency_plans`. Both are safe to re-run.
+`1799100000_sites_ai_visibility_fields.js` adds `sites.ai_visibility_snapshot`, `sites.backlinks_snapshot`, `sites.ai_visibility_history`, and `sites.ai_visibility_monthly_refresh`. `1799100100_created_agency_plans.js` creates `agency_plans`. Both are safe to re-run.
 
 ### Billing / Stripe (`subscriptions`, `usage_limits`)
 
