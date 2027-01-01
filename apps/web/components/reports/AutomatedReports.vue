@@ -17,7 +17,7 @@
       </div>
 
       <div v-if="pending" class="px-6 py-12 text-center text-sm text-surface-500">Loading…</div>
-      <div v-else-if="!filteredSchedules.length" class="px-6 py-12 text-center">
+      <div v-else-if="!schedules.length" class="px-6 py-12 text-center">
         <p class="text-surface-500">No automated reports yet.</p>
         <p class="mt-1 text-sm text-surface-500">Create a schedule to send a builder report automatically.</p>
         <button
@@ -37,27 +37,81 @@
             <option v-for="r in schedulableReports" :key="r.id" :value="r.id">{{ reportDisplayName(r) }}</option>
           </select>
         </p>
-        <div class="overflow-x-auto">
+        <p v-if="!filteredSchedules.length" class="px-6 py-12 text-center text-sm text-surface-500">
+          No automated reports match this filter.
+        </p>
+        <div v-else class="overflow-x-auto">
           <table class="min-w-full divide-y divide-surface-200">
             <thead class="bg-surface-50">
               <tr>
-                <th class="px-6 py-3 text-left text-xs font-medium uppercase tracking-wide text-surface-500">Report</th>
-                <th class="px-6 py-3 text-left text-xs font-medium uppercase tracking-wide text-surface-500">Site</th>
-                <th class="px-6 py-3 text-left text-xs font-medium uppercase tracking-wide text-surface-500">Frequency</th>
-                <th class="px-6 py-3 text-left text-xs font-medium uppercase tracking-wide text-surface-500">Next run</th>
-                <th class="px-6 py-3 text-left text-xs font-medium uppercase tracking-wide text-surface-500">Last run</th>
-                <th class="px-6 py-3 text-left text-xs font-medium uppercase tracking-wide text-surface-500">Last delivery</th>
-                <th class="px-6 py-3 text-right text-xs font-medium uppercase tracking-wide text-surface-500">Actions</th>
+                <UiSortableTableHeader
+                  label="Report"
+                  :active="sortKey === 'report'"
+                  :direction="sortDir"
+                  :aria-sort="ariaSort('report')"
+                  @sort="toggleSort('report')"
+                />
+                <UiSortableTableHeader
+                  label="Site"
+                  :active="sortKey === 'site'"
+                  :direction="sortDir"
+                  :aria-sort="ariaSort('site')"
+                  @sort="toggleSort('site')"
+                />
+                <UiSortableTableHeader
+                  label="Frequency"
+                  :active="sortKey === 'frequency'"
+                  :direction="sortDir"
+                  :aria-sort="ariaSort('frequency')"
+                  @sort="toggleSort('frequency')"
+                />
+                <UiSortableTableHeader
+                  label="Status"
+                  :active="sortKey === 'status'"
+                  :direction="sortDir"
+                  :aria-sort="ariaSort('status')"
+                  @sort="toggleSort('status')"
+                />
+                <UiSortableTableHeader
+                  label="Next run"
+                  :active="sortKey === 'nextRun'"
+                  :direction="sortDir"
+                  :aria-sort="ariaSort('nextRun')"
+                  @sort="toggleSort('nextRun')"
+                />
+                <UiSortableTableHeader
+                  label="Last run"
+                  :active="sortKey === 'lastRun'"
+                  :direction="sortDir"
+                  :aria-sort="ariaSort('lastRun')"
+                  @sort="toggleSort('lastRun')"
+                />
+                <UiSortableTableHeader
+                  label="Last delivery"
+                  :active="sortKey === 'lastDelivery'"
+                  :direction="sortDir"
+                  :aria-sort="ariaSort('lastDelivery')"
+                  @sort="toggleSort('lastDelivery')"
+                />
+                <UiSortableTableHeader label="Actions" :sortable="false" align="right" />
               </tr>
             </thead>
             <tbody class="divide-y divide-surface-200 bg-white">
               <tr v-for="row in filteredSchedules" :key="row.id" class="transition-colors hover:bg-surface-50/50">
-                <td class="px-6 py-4 text-sm font-medium text-surface-900">{{ row.expand?.report ? reportDisplayName(row.expand.report) : '—' }}</td>
-                <td class="px-6 py-4 text-sm text-surface-600">{{ row.expand?.site?.name ?? '—' }}</td>
-                <td class="px-6 py-4 text-sm capitalize text-surface-600">{{ row.frequency }}</td>
-                <td class="px-6 py-4 text-sm text-surface-600">{{ formatDateTime(row.next_run_at) }}</td>
-                <td class="px-6 py-4 text-sm text-surface-600">{{ row.last_run_at ? formatDateTime(row.last_run_at) : '—' }}</td>
-                <td class="max-w-xs px-6 py-4 text-sm">
+                <td class="px-4 py-4 text-sm font-medium text-surface-900 sm:px-6">{{ row.expand?.report ? reportDisplayName(row.expand.report) : '—' }}</td>
+                <td class="px-4 py-4 text-sm text-surface-600 sm:px-6">{{ row.expand?.site?.name ?? '—' }}</td>
+                <td class="px-4 py-4 text-sm capitalize text-surface-600 sm:px-6">{{ row.frequency }}</td>
+                <td class="px-4 py-4 text-sm sm:px-6">
+                  <span
+                    class="inline-flex rounded-full px-2 py-0.5 text-xs font-medium"
+                    :class="scheduleStatusClass(row)"
+                  >
+                    {{ scheduleStatusLabel(row) }}
+                  </span>
+                </td>
+                <td class="whitespace-nowrap px-4 py-4 text-sm text-surface-600 sm:px-6">{{ formatDateTime(row.next_run_at) }}</td>
+                <td class="whitespace-nowrap px-4 py-4 text-sm text-surface-600 sm:px-6">{{ row.last_run_at ? formatDateTime(row.last_run_at) : '—' }}</td>
+                <td class="max-w-xs px-4 py-4 text-sm sm:px-6">
                   <span
                     v-if="deliveryStatusLabel(row)"
                     class="inline-flex rounded-full px-2 py-0.5 text-xs font-medium"
@@ -80,7 +134,7 @@
                     {{ formatDateTime(scheduleDeliveryAt(row)) }}
                   </p>
                 </td>
-                <td class="whitespace-nowrap px-6 py-4 text-right text-sm">
+                <td class="whitespace-nowrap px-4 py-4 text-right text-sm sm:px-6">
                   <span class="inline-flex flex-wrap items-center justify-end gap-x-2 gap-y-1">
                     <NuxtLink
                       v-if="scheduleReportId(row)"
@@ -252,6 +306,7 @@ import type { AutomatedReportScheduleRecord, Report, SiteRecord } from '~/types'
 import { reportHasSchedulableLayout } from '~/utils/reportBuilderPayload'
 import { browserTimeZoneLabel } from '~/utils/browserTimeZone'
 import { scheduleDeliveryAt } from '~/utils/reportScheduleDelivery'
+import { scheduleStatusValue, sortRows, type SortValueKind } from '~/utils/tableSort'
 
 const props = defineProps<{
   sites: SiteRecord[]
@@ -259,6 +314,18 @@ const props = defineProps<{
 }>()
 
 const { schedules, pending, error, load, setActive, updateSchedule, remove } = useReportSchedules()
+
+const AUTOMATED_SORT_KEYS = ['report', 'site', 'frequency', 'status', 'nextRun', 'lastRun', 'lastDelivery'] as const
+type AutomatedSortKey = (typeof AUTOMATED_SORT_KEYS)[number]
+
+const { sortKey, sortDir, toggleSort, ariaSort } = useTableSort({
+  allowedKeys: AUTOMATED_SORT_KEYS,
+  defaultKey: 'nextRun',
+  defaultDir: 'asc',
+  storageKey: 'wrr-reports-automated-sort',
+  queryKey: 'autoSort',
+  queryDir: 'autoDir',
+})
 
 const showCreateForm = ref(false)
 const reportFilter = ref('')
@@ -280,9 +347,28 @@ const schedulableReports = computed(() =>
   props.reports.filter((r) => reportHasSchedulableLayout(r.payload_json)),
 )
 
+function automatedSortValue(row: AutomatedReportScheduleRecord, key: AutomatedSortKey): unknown {
+  if (key === 'report') return row.expand?.report ? reportDisplayName(row.expand.report) : ''
+  if (key === 'site') return row.expand?.site?.name ?? ''
+  if (key === 'frequency') return row.frequency
+  if (key === 'status') return scheduleStatusValue(row.is_active)
+  if (key === 'nextRun') return row.next_run_at
+  if (key === 'lastRun') return row.last_run_at ?? ''
+  return scheduleDeliveryAt(row)
+}
+
+function automatedSortKind(key: AutomatedSortKey): SortValueKind {
+  if (key === 'nextRun' || key === 'lastRun' || key === 'lastDelivery') return 'timestamp'
+  if (key === 'frequency') return 'frequency'
+  if (key === 'status') return 'status'
+  return 'string'
+}
+
 const filteredSchedules = computed(() => {
-  if (!reportFilter.value) return schedules.value
-  return schedules.value.filter((s) => s.report === reportFilter.value)
+  const rows = !reportFilter.value
+    ? schedules.value
+    : schedules.value.filter((s) => s.report === reportFilter.value)
+  return sortRows(rows, (row) => automatedSortValue(row, sortKey.value), sortDir.value, automatedSortKind(sortKey.value))
 })
 
 function reportDisplayName(r: Report & { payload_json?: { name?: string } }) {
@@ -303,6 +389,16 @@ function formatDateTime(iso: string) {
   } catch {
     return iso
   }
+}
+
+function scheduleStatusLabel(row: AutomatedReportScheduleRecord): string {
+  return scheduleStatusValue(row.is_active) === 'paused' ? 'Paused' : 'Active'
+}
+
+function scheduleStatusClass(row: AutomatedReportScheduleRecord): string {
+  return scheduleStatusValue(row.is_active) === 'paused'
+    ? 'bg-amber-100 text-amber-900'
+    : 'bg-green-100 text-green-800'
 }
 
 function deliveryStatusLabel(row: AutomatedReportScheduleRecord): string {
