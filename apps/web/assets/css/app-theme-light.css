@@ -541,6 +541,17 @@ html.app-theme-light .schedule-form-panel .hover\:bg-surface-50:hover,
   background-color: #f8fafc !important;
 }
 
+html.app-theme-light .schedule-form-panel button.border,
+.app-theme-light .schedule-form-panel button.border {
+  color: #334155 !important;
+  border-color: #cbd5e1 !important;
+}
+
+html.app-theme-light .schedule-form-panel,
+.app-theme-light .schedule-form-panel {
+  color-scheme: light;
+}
+
 /* Site tool pages: dark slate cards → light panels */
 .app-theme-light .site-workspace-light .bg-slate-900\/50,
 .app-theme-light .site-workspace-light .bg-slate-900\/40,

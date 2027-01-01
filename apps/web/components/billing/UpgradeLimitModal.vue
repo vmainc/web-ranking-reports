@@ -5,7 +5,7 @@
       class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
       @click.self="$emit('close')"
     >
-      <div class="w-full max-w-md rounded-2xl border border-surface-200 bg-white p-6 shadow-xl">
+      <div class="app-light-surface w-full max-w-md rounded-2xl border border-surface-200 bg-white p-6 shadow-xl">
         <h3 class="text-lg font-semibold text-surface-900">{{ title }}</h3>
         <p class="mt-2 text-sm text-surface-600">{{ message }}</p>
         <div class="mt-4 flex gap-2">

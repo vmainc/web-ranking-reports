@@ -5,8 +5,13 @@
 set -e
 cd "$(dirname "$0")/.."
 REPO=$(pwd)
-# Discard local changes in infra/ so pull never fails (chmod, edits, etc.)
-git checkout -- infra/ 2>/dev/null || true
+# Production Caddy/compose edits must be committed. Refuse to wipe them.
+if [ -n "$(git status --porcelain -- infra/)" ]; then
+  echo "ERROR: infra/ has local modifications. Commit, stash, or revert them before deploying."
+  echo "Refusing to continue so Caddyfile / docker-compose.yml edits on the server are not discarded."
+  git status --short -- infra/
+  exit 1
+fi
 echo "Pulling latest from origin/main..."
 git pull origin main --no-edit
 chmod +x infra/deploy.sh infra/deploy-web.sh infra/status.sh infra/smoke-website-audit-submit.sh 2>/dev/null || true

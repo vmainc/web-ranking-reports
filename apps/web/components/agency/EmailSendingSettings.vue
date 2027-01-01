@@ -212,7 +212,7 @@
         class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
         @click.self="confirmDisconnect = false"
       >
-        <div class="w-full max-w-sm rounded-xl border border-surface-200 bg-white p-6 shadow-2xl">
+        <div class="app-light-surface w-full max-w-sm rounded-xl border border-surface-200 bg-white p-6 shadow-2xl">
           <h3 class="text-lg font-semibold text-surface-900">Disconnect Google?</h3>
           <p class="mt-2 text-sm text-surface-600">
             Report delivery will switch back to Web Ranking Reports Email. Scheduled reports will no longer send from

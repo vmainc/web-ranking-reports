@@ -350,30 +350,75 @@ export async function getFacebookSocialSummary(
         until: opts.range.end,
       })
       posts = sortSocialPosts(rows, 'reach').slice(0, 25).map(publicSocialPost)
-      postsView = {
-        key: FACEBOOK_PAGE_METRICS.postsPublished.key,
-        label: FACEBOOK_PAGE_METRICS.postsPublished.label,
-        value: rows.length,
-        available: true,
-        isExact: true,
-        source: 'meta_graph',
-        aggregation: FACEBOOK_PAGE_METRICS.postsPublished.aggregation,
-        periodType: 'range',
-        periodStart: opts.range.start,
-        periodEnd: opts.range.end,
-        periodLabel: formatPeriodCaption({
+      if (rows.length > 0) {
+        postsView = {
+          key: FACEBOOK_PAGE_METRICS.postsPublished.key,
+          label: FACEBOOK_PAGE_METRICS.postsPublished.label,
+          value: rows.length,
+          available: true,
+          isExact: true,
+          source: 'meta_graph',
           aggregation: FACEBOOK_PAGE_METRICS.postsPublished.aggregation,
+          periodType: 'range',
           periodStart: opts.range.start,
           periodEnd: opts.range.end,
-        }),
+          periodLabel: formatPeriodCaption({
+            aggregation: FACEBOOK_PAGE_METRICS.postsPublished.aggregation,
+            periodStart: opts.range.start,
+            periodEnd: opts.range.end,
+          }),
+        }
+      } else {
+        const anyStored = await listSocialPostsForConnection(pb, connection.id, { limit: 1 })
+        if (anyStored.length > 0) {
+          postsView = {
+            key: FACEBOOK_PAGE_METRICS.postsPublished.key,
+            label: FACEBOOK_PAGE_METRICS.postsPublished.label,
+            value: 0,
+            available: true,
+            isExact: true,
+            source: 'meta_graph',
+            aggregation: FACEBOOK_PAGE_METRICS.postsPublished.aggregation,
+            periodType: 'range',
+            periodStart: opts.range.start,
+            periodEnd: opts.range.end,
+            periodLabel: formatPeriodCaption({
+              aggregation: FACEBOOK_PAGE_METRICS.postsPublished.aggregation,
+              periodStart: opts.range.start,
+              periodEnd: opts.range.end,
+            }),
+          }
+        } else if (postsWindowRow) {
+          postsView = viewFromSnapshot(
+            FACEBOOK_PAGE_METRICS.postsPublished.key,
+            FACEBOOK_PAGE_METRICS.postsPublished.label,
+            FACEBOOK_PAGE_METRICS.postsPublished.aggregation,
+            postsWindowRow,
+          )
+        } else {
+          const syncError = (connection.last_error || '').trim()
+          postsView = emptyView(
+            FACEBOOK_PAGE_METRICS.postsPublished.key,
+            FACEBOOK_PAGE_METRICS.postsPublished.label,
+            FACEBOOK_PAGE_METRICS.postsPublished.aggregation,
+            syncError
+              ? `Posts were not stored for this Page. ${syncError}`
+              : 'Posts have not been synced for this Page yet.',
+          )
+        }
       }
-    } catch {
+    } catch (e) {
+      const syncError = (connection.last_error || '').trim() || (e instanceof Error ? e.message : '')
       postsView = viewFromSnapshot(
         FACEBOOK_PAGE_METRICS.postsPublished.key,
         FACEBOOK_PAGE_METRICS.postsPublished.label,
         FACEBOOK_PAGE_METRICS.postsPublished.aggregation,
         postsWindowRow,
-        postsWindowRow ? undefined : periodMismatchReason(FACEBOOK_PAGE_METRICS.postsPublished.key),
+        postsWindowRow
+          ? undefined
+          : syncError
+            ? `Could not load stored posts. ${syncError}`
+            : periodMismatchReason(FACEBOOK_PAGE_METRICS.postsPublished.key),
       )
     }
   }

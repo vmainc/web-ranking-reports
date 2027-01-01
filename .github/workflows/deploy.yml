@@ -93,8 +93,14 @@ jobs:
             cd "$DEPLOY_PATH"
             git fetch origin main
             git checkout main
+            if [ -n "$(git status --porcelain -- infra/)" ]; then
+              echo "ERROR: infra/ has local modifications on the VPS. Commit or stash them before deploy."
+              git status --short -- infra/
+              exit 1
+            fi
             git reset --hard origin/main
-            git clean -fd --exclude=.env --exclude=infra/.env
+            # Never delete untracked PocketBase backups or runtime files under apps/pb/.
+            git clean -fd --exclude=.env --exclude=infra/.env --exclude=apps/pb/
             echo "Deployed commit: $(git rev-parse --short HEAD) $(git log -1 --format=%s)"
             [ -f .env ] || touch .env
             REPO="$DEPLOY_PATH"

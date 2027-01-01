@@ -6,6 +6,8 @@
 services:
   caddy:
     image: caddy:2-alpine
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     restart: unless-stopped
     ports:
       - "80:80"

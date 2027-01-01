@@ -68,7 +68,7 @@
       </select>
     </div>
     <div>
-      <label class="block text-sm font-medium text-surface-700">Start date &amp; time</label>
+      <label class="block text-sm font-medium text-surface-700">Start date &amp; time ({{ scheduleTimeZone }})</label>
       <input
         v-model="startLocal"
         type="datetime-local"
@@ -101,6 +101,7 @@
 <script setup lang="ts">
 import type { Report, SiteRecord } from '~/types'
 import { reportHasSchedulableLayout } from '~/utils/reportBuilderPayload'
+import { browserTimeZoneLabel } from '~/utils/browserTimeZone'
 
 const props = defineProps<{
   reports: Array<Report & { expand?: { site?: SiteRecord }; payload_json?: { name?: string } }>
@@ -123,6 +124,7 @@ const toEmail = ref('')
 const startLocal = ref(defaultStartLocal())
 const saving = ref(false)
 const formError = ref('')
+const scheduleTimeZone = browserTimeZoneLabel()
 
 const schedulableReports = computed(() =>
   props.reports.filter((r) => reportHasSchedulableLayout(r.payload_json)),

@@ -3,6 +3,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { Plugin } from 'vite'
 import { NUXT_ASSET_RETRY_INLINE_SCRIPT } from './utils/nuxtAssetRetryInlineScript'
+import { stripNuxtScriptPrefetchFromHtmlContext } from './utils/stripNuxtScriptPrefetch'
 
 /**
  * Schema dir + stubs: see `modules/wrr-ensure-nuxt-schema-paths.ts` (runs at `schema:beforeWrite` / `build:before`).
@@ -43,6 +44,8 @@ export default defineNuxtConfig({
   experimental: {
     // Inline head script handles post-deploy chunk recovery; dual reload fights Cloudflare/origin blips.
     emitRouteChunkError: false,
+    // Speculation-rules prefetch is answered by Cloudflare with 503 (cf-speculation-refused).
+    crossOriginPrefetch: false,
   },
   devtools: {
     // Set NUXT_DEVTOOLS=1 or true to enable (Shift+Option+D). Off by default to avoid console noise (style on VueElement, etc.).
@@ -104,15 +107,16 @@ export default defineNuxtConfig({
     '/admin/**': { headers: { 'cache-control': 'no-store, must-revalidate' } },
   },
   hooks: {
+    // Stop emitting unused prefetch hints. Keep dynamicImports so lazy chunks still load.
+    'build:manifest'(manifest) {
+      for (const entry of Object.values(manifest)) {
+        if (entry && typeof entry === 'object') entry.prefetch = false
+      }
+    },
     // Cloudflare answers `<link rel="prefetch" href="/_nuxt/*.js">` with 503 (cf-speculation-refused).
-    // Keep the real module scripts; only drop the prefetch tags.
+    // Nuxt 3.21 passes html.head as HTML strings, not tag objects — strip both shapes.
     'render:html'(html) {
-      html.head = html.head.filter((tag) => {
-        if (tag.tag !== 'link') return true
-        const rel = tag.attrs?.rel
-        const href = String(tag.attrs?.href ?? '')
-        return !(rel === 'prefetch' && href.includes('/_nuxt/'))
-      })
+      stripNuxtScriptPrefetchFromHtmlContext(html)
     },
   },
   nitro: {

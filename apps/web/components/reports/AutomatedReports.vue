@@ -65,6 +65,9 @@
                   >
                     {{ deliveryStatusLabel(row) }}
                   </span>
+                  <span v-else-if="scheduleDeliveryAt(row)" class="text-surface-600">
+                    {{ formatDateTime(scheduleDeliveryAt(row)) }}
+                  </span>
                   <span v-else class="text-surface-400">—</span>
                   <p
                     v-if="row.last_delivery_error?.trim()"
@@ -73,8 +76,8 @@
                   >
                     {{ row.last_delivery_error }}
                   </p>
-                  <p v-else-if="row.last_delivery_at" class="mt-0.5 text-xs text-surface-500">
-                    {{ formatDateTime(row.last_delivery_at) }}
+                  <p v-else-if="deliveryStatusLabel(row) && scheduleDeliveryAt(row)" class="mt-0.5 text-xs text-surface-500">
+                    {{ formatDateTime(scheduleDeliveryAt(row)) }}
                   </p>
                 </td>
                 <td class="whitespace-nowrap px-6 py-4 text-right text-sm">
@@ -128,7 +131,7 @@
       <p v-if="error" class="border-t border-surface-200 px-6 py-3 text-sm text-red-600">{{ error }}</p>
     </section>
 
-    <section v-if="showCreateForm" class="schedule-form-panel rounded-xl border border-surface-200 bg-white p-6 shadow-sm">
+    <section v-if="showCreateForm" class="schedule-form-panel rounded-xl border border-slate-700 bg-slate-900 p-6 shadow-sm">
       <div class="mb-4 flex items-start justify-between gap-3">
         <div>
           <h3 class="text-base font-semibold text-surface-900">New automated report</h3>
@@ -159,7 +162,7 @@
         class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
         @click.self="scheduleToEdit = null"
       >
-        <div class="schedule-form-panel w-full max-w-md rounded-xl border border-surface-200 bg-white p-6 shadow-2xl" @click.stop>
+        <div class="schedule-form-panel w-full max-w-md rounded-xl border border-slate-700 bg-slate-900 p-6 shadow-2xl" @click.stop>
           <h3 class="text-lg font-semibold text-surface-900">Edit schedule</h3>
           <form class="mt-4 space-y-4" @submit.prevent="submitEdit">
             <div>
@@ -171,7 +174,13 @@
             </div>
             <div>
               <label class="block text-sm font-medium text-surface-700">Sender name</label>
-              <input v-model="editSenderName" type="text" maxlength="120" class="mt-1 w-full rounded-lg border border-surface-300 px-3 py-2 text-sm" />
+              <input
+                v-model="editSenderName"
+                type="text"
+                maxlength="120"
+                class="mt-1 w-full rounded-lg border border-surface-300 px-3 py-2 text-sm"
+                placeholder="Your agency name"
+              />
             </div>
             <div>
               <label class="block text-sm font-medium text-surface-700">Email subject</label>
@@ -194,7 +203,7 @@
               </select>
             </div>
             <div>
-              <label class="block text-sm font-medium text-surface-700">Start date &amp; time</label>
+              <label class="block text-sm font-medium text-surface-700">Start date &amp; time ({{ scheduleTimeZone }})</label>
               <input v-model="editStartLocal" type="datetime-local" required class="mt-1 w-full rounded-lg border border-surface-300 px-3 py-2 text-sm" />
             </div>
             <p v-if="editError" class="text-sm text-red-600">{{ editError }}</p>
@@ -217,7 +226,7 @@
         class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
         @click.self="scheduleToDelete = null"
       >
-        <div class="schedule-form-panel w-full max-w-sm rounded-xl border border-surface-200 bg-white p-6 shadow-2xl" @click.stop>
+        <div class="schedule-form-panel w-full max-w-sm rounded-xl border border-slate-700 bg-slate-900 p-6 shadow-2xl" @click.stop>
           <h3 class="text-lg font-semibold text-surface-900">Delete schedule?</h3>
           <p class="mt-2 text-sm text-surface-600">Automated sends will stop for this report until you create a new schedule.</p>
           <div class="mt-4 flex justify-end gap-2">
@@ -241,6 +250,8 @@
 <script setup lang="ts">
 import type { AutomatedReportScheduleRecord, Report, SiteRecord } from '~/types'
 import { reportHasSchedulableLayout } from '~/utils/reportBuilderPayload'
+import { browserTimeZoneLabel } from '~/utils/browserTimeZone'
+import { scheduleDeliveryAt } from '~/utils/reportScheduleDelivery'
 
 const props = defineProps<{
   sites: SiteRecord[]
@@ -263,6 +274,7 @@ const editToEmail = ref('')
 const editStartLocal = ref('')
 const editError = ref('')
 const editSaving = ref(false)
+const scheduleTimeZone = browserTimeZoneLabel()
 
 const schedulableReports = computed(() =>
   props.reports.filter((r) => reportHasSchedulableLayout(r.payload_json)),

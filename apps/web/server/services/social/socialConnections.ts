@@ -47,7 +47,8 @@ export function publicSocialConnection(row: SiteSocialConnectionRow) {
     status: row.status,
     lastSyncedAt: row.last_synced_at || '',
     lastError: row.last_error || '',
-    connectedThroughMeta: row.access_type === 'authenticated' && row.status === 'active',
+    // status=error still means Meta is mapped; requiring active made reports say Public Tracking.
+    connectedThroughMeta: row.access_type === 'authenticated' && row.status !== 'disconnected',
   }
 }
 

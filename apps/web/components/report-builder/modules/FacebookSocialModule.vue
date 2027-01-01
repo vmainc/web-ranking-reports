@@ -95,6 +95,7 @@ watch([siteId, rangePreset], () => {
       <p v-if="summary.connection" class="text-sm text-surface-600">
         <span class="font-medium text-surface-800">{{ summary.connection.displayName }}</span>
         <span v-if="summary.connection.connectedThroughMeta" class="text-emerald-700"> · Connected through Meta</span>
+        <span v-else-if="summary.connection.accessType === 'authenticated'"> · Meta connected</span>
         <span v-else> · Public Tracking</span>
       </p>
       <p v-else class="text-sm text-surface-500">Track a Facebook Page on this site to include social performance.</p>
@@ -149,7 +150,7 @@ watch([siteId, rangePreset], () => {
       </div>
 
       <p
-        v-if="summary.connection && !summary.connection.connectedThroughMeta"
+        v-if="summary.connection && !summary.connection.connectedThroughMeta && summary.connection.accessType !== 'authenticated'"
         class="text-xs text-surface-500"
       >
         Connect Meta to include reach and engagement.

@@ -70,7 +70,8 @@ open "https://pb.webrankingreports.com/_/"
 ```bash
 cd ~/web-ranking-reports
 git fetch origin main
-git clean -fd
+git status --short -- infra/
+git clean -fd --exclude=.env --exclude=infra/.env --exclude=apps/pb/
 git reset --hard origin/main
 docker compose --project-directory ~/web-ranking-reports/infra --env-file ~/web-ranking-reports/infra/.env -f ~/web-ranking-reports/infra/docker-compose.yml up -d --build web
 ```

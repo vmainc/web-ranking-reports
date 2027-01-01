@@ -1,4 +1,5 @@
 import type PocketBase from 'pocketbase'
+import { isReadOnlyPbMigrationsError, logReadOnlySchemaEnsure } from '~/server/utils/pbSchemaEnsureError'
 
 type SchemaField = {
   name?: string
@@ -40,20 +41,44 @@ async function ensureCollectionFields(
   if (!changed) return
   const payload: Record<string, unknown> = { schema: fields }
   if (Array.isArray(col.fields)) payload.fields = fields
-  await pb.collections.update(col.id, payload)
+  try {
+    await pb.collections.update(col.id, payload)
+  } catch (e) {
+    if (isReadOnlyPbMigrationsError(e)) {
+      logReadOnlySchemaEnsure(
+        'rank-tracking',
+        'apps/pb/pb_migrations/1798700000_rank_tracking_volume_and_identity.js',
+        e,
+      )
+      return
+    }
+    throw e
+  }
 }
 
 /**
  * Production PocketBase starts with an empty migrations dir, so JS migrations
- * under apps/pb/pb_migrations are not applied on restart. Add missing rank
- * tracking fields through the Admin API instead.
+ * under apps/pb/pb_migrations are not applied on restart. Try the Admin API,
+ * but production mounts pb_migrations read-only — then log and continue.
  */
 export async function ensureRankTrackingSchema(pb: PocketBase): Promise<void> {
-  await ensureCollectionFields(pb, 'rank_keywords', [
-    { name: 'search_volume', type: 'number', required: false },
-  ])
-  await ensureCollectionFields(pb, 'keyword_rankings', IDENTITY_FIELDS)
-  await ensureCollectionFields(pb, 'rank_keyword_snapshots', IDENTITY_FIELDS)
+  try {
+    await ensureCollectionFields(pb, 'rank_keywords', [
+      { name: 'search_volume', type: 'number', required: false },
+    ])
+    await ensureCollectionFields(pb, 'keyword_rankings', IDENTITY_FIELDS)
+    await ensureCollectionFields(pb, 'rank_keyword_snapshots', IDENTITY_FIELDS)
+  } catch (e) {
+    if (isReadOnlyPbMigrationsError(e)) {
+      logReadOnlySchemaEnsure(
+        'rank-tracking',
+        'apps/pb/pb_migrations/1798700000_rank_tracking_volume_and_identity.js',
+        e,
+      )
+      return
+    }
+    throw e
+  }
 }
 
 /** @deprecated Use ensureRankTrackingSchema */

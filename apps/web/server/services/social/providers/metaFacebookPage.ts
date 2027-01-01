@@ -11,6 +11,7 @@ import {
   reactionsForPost,
 } from '~/server/services/social/metrics/postInsights'
 import { isSocialServiceError } from '~/server/services/social/errors'
+import { graphUnixRange, postCreatedInRange } from '~/server/services/social/graphTimeRange'
 import type { DateRange, NormalizedSocialMetric, NormalizedSocialPost } from '~/server/services/social/types'
 
 export type MetaPage = {
@@ -73,6 +74,10 @@ async function fetchInsightGroup(opts: {
       pageId: opts.pageId,
       metrics: opts.metrics,
       code: isSocialServiceError(e) ? e.code : 'unknown',
+      message: e instanceof Error ? e.message : String(e),
+      graphCode: isSocialServiceError(e) ? e.details?.graphCode : undefined,
+      graphSubcode: isSocialServiceError(e) ? e.details?.graphSubcode : undefined,
+      fbtraceId: isSocialServiceError(e) ? e.details?.fbtraceId : undefined,
     })
     return []
   }
@@ -149,11 +154,26 @@ export async function fetchPageMetrics(opts: {
   const out: NormalizedSocialMetric[] = []
   const observationDate = opts.collectedAt.slice(0, 10)
 
-  const page = await metaGraphFetch<{ id: string; followers_count?: number; fan_count?: number }>({
-    path: opts.pageId,
-    accessToken: opts.pageAccessToken,
-    query: { fields: 'id,followers_count,fan_count' },
-  })
+  let page: { id: string; followers_count?: number; fan_count?: number }
+  try {
+    page = await metaGraphFetch<{ id: string; followers_count?: number; fan_count?: number }>({
+      path: opts.pageId,
+      accessToken: opts.pageAccessToken,
+      query: { fields: 'id,followers_count' },
+    })
+  } catch (e) {
+    console.warn('[social.facebook.page_fields_failed]', {
+      pageId: opts.pageId,
+      fields: 'id,followers_count',
+      code: isSocialServiceError(e) ? e.code : 'unknown',
+      message: e instanceof Error ? e.message : String(e),
+    })
+    page = await metaGraphFetch<{ id: string; followers_count?: number; fan_count?: number }>({
+      path: opts.pageId,
+      accessToken: opts.pageAccessToken,
+      query: { fields: 'id,fan_count' },
+    })
+  }
   const followersRaw = page.followers_count ?? page.fan_count
   out.push(
     normalizedMetric({
@@ -300,7 +320,8 @@ export async function fetchRecentPosts(opts: {
   const maxItems = opts.limit ?? 500
   const insightFields = FACEBOOK_POST_INSIGHT_METRIC_NAMES.join(',')
   const baseFields = 'id,message,created_time,permalink_url,full_picture,status_type,attachments{media_type,type}'
-  const walk = (fields: string) =>
+  const unix = graphUnixRange(opts.range)
+  const walk = (edge: 'published_posts' | 'posts', fields: string) =>
     walkGraphPages<GraphPost>({
       fetchPage: (path, query) =>
         metaGraphFetch<GraphPage<GraphPost>>({
@@ -308,27 +329,62 @@ export async function fetchRecentPosts(opts: {
           accessToken: opts.pageAccessToken,
           query,
         }),
-      firstPath: `${opts.pageId}/posts`,
+      firstPath: `${opts.pageId}/${edge}`,
       firstQuery: {
         fields,
-        since: opts.range.start,
-        until: opts.range.end,
+        since: unix.since,
+        until: unix.until,
         limit: '100',
       },
       maxItems,
     })
 
-  let rows: GraphPost[]
-  try {
-    rows = await walk(`${baseFields},insights.metric(${insightFields})`)
-  } catch (e) {
-    console.warn('[social.facebook.posts_insights_expansion_failed]', {
-      pageId: opts.pageId,
-      code: isSocialServiceError(e) ? e.code : 'unknown',
-    })
-    rows = await walk(baseFields)
+  const edges: Array<'published_posts' | 'posts'> = ['published_posts', 'posts']
+  let rows: GraphPost[] | null = null
+  let lastError: unknown
+  for (const edge of edges) {
+    try {
+      rows = await walk(edge, `${baseFields},insights.metric(${insightFields})`)
+      lastError = null
+      break
+    } catch (e) {
+      lastError = e
+      console.warn('[social.facebook.posts_insights_expansion_failed]', {
+        pageId: opts.pageId,
+        edge,
+        fields: `${baseFields},insights.metric(${insightFields})`,
+        since: unix.since,
+        until: unix.until,
+        code: isSocialServiceError(e) ? e.code : 'unknown',
+        message: e instanceof Error ? e.message : String(e),
+        graphCode: isSocialServiceError(e) ? e.details?.graphCode : undefined,
+        graphSubcode: isSocialServiceError(e) ? e.details?.graphSubcode : undefined,
+        fbtraceId: isSocialServiceError(e) ? e.details?.fbtraceId : undefined,
+      })
+      try {
+        rows = await walk(edge, baseFields)
+        lastError = null
+        break
+      } catch (e2) {
+        lastError = e2
+        console.warn('[social.facebook.posts_edge_failed]', {
+          pageId: opts.pageId,
+          edge,
+          fields: baseFields,
+          since: unix.since,
+          until: unix.until,
+          code: isSocialServiceError(e2) ? e2.code : 'unknown',
+          message: e2 instanceof Error ? e2.message : String(e2),
+          graphCode: isSocialServiceError(e2) ? e2.details?.graphCode : undefined,
+          fbtraceId: isSocialServiceError(e2) ? e2.details?.fbtraceId : undefined,
+        })
+      }
+    }
+  }
+  if (!rows) {
+    throw lastError instanceof Error ? lastError : new Error('Facebook posts fetch failed')
   }
 
-  const posts = rows.map(mapGraphPost)
+  const posts = rows.filter((p) => postCreatedInRange(p.created_time, opts.range)).map(mapGraphPost)
   return { posts, publishedCount: posts.length }
 }

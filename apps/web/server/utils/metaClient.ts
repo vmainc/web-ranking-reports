@@ -1,5 +1,5 @@
 import { getMetaConfig, metaGraphBaseUrl } from '~/server/utils/metaConfig'
-import { SocialErrorCode, SocialServiceError } from '~/server/services/social/errors'
+import { SocialErrorCode, SocialServiceError, type SocialErrorDetails } from '~/server/services/social/errors'
 
 export type MetaGraphResponse<T> = {
   data?: T
@@ -9,6 +9,7 @@ export type MetaGraphResponse<T> = {
     type?: string
     code?: number
     error_subcode?: number
+    fbtrace_id?: string
   }
 }
 
@@ -25,48 +26,66 @@ function redactMetaUrl(url: string): string {
   }
 }
 
-export function classifyMetaGraphError(err: {
-  message?: string
-  type?: string
-  code?: number
-  error_subcode?: number
-}): SocialServiceError {
+export function classifyMetaGraphError(
+  err: {
+    message?: string
+    type?: string
+    code?: number
+    error_subcode?: number
+    fbtrace_id?: string
+  },
+  details?: SocialErrorDetails,
+): SocialServiceError {
   const code = err.code
   const sub = err.error_subcode
-  const msg = (err.message || '').toLowerCase()
+  const graphMessage = (err.message || '').trim()
+  const msg = graphMessage.toLowerCase()
+  const merged: SocialErrorDetails = {
+    graphMessage: graphMessage || undefined,
+    graphCode: code,
+    graphSubcode: sub,
+    graphType: err.type,
+    fbtraceId: err.fbtrace_id,
+    ...details,
+  }
 
   if (code === 190 || code === 102 || /session has expired|access token/i.test(msg)) {
     return new SocialServiceError({
       code: SocialErrorCode.META_AUTH_EXPIRED,
-      message: 'Meta access token expired or invalid',
+      message: graphMessage || 'Meta access token expired or invalid',
       httpStatus: 401,
+      details: merged,
     })
   }
   if (code === 10 || code === 200 || /permission/i.test(msg)) {
     return new SocialServiceError({
       code: SocialErrorCode.META_PERMISSION_MISSING,
-      message: 'Meta permission missing',
+      message: graphMessage || 'Meta permission missing',
       httpStatus: 403,
+      details: merged,
     })
   }
   if (code === 100 && (sub === 33 || /does not exist|unsupported get request/i.test(msg))) {
     return new SocialServiceError({
       code: SocialErrorCode.META_PAGE_ACCESS_REMOVED,
-      message: 'Facebook Page is not accessible',
+      message: graphMessage || 'Facebook Page is not accessible',
       httpStatus: 404,
+      details: merged,
     })
   }
   if (code === 4 || code === 17 || code === 32 || /rate limit/i.test(msg)) {
     return new SocialServiceError({
       code: SocialErrorCode.META_RATE_LIMITED,
-      message: 'Meta rate limited',
+      message: graphMessage || 'Meta rate limited',
       httpStatus: 429,
+      details: merged,
     })
   }
   return new SocialServiceError({
     code: SocialErrorCode.META_API_ERROR,
-    message: `Meta Graph error code=${code ?? 'unknown'}`,
+    message: graphMessage || `Meta Graph error code=${code ?? 'unknown'}`,
     httpStatus: 502,
+    details: merged,
   })
 }
 
@@ -112,14 +131,19 @@ export async function metaGraphFetch<T>(opts: {
   const json = (await res.json().catch(() => ({}))) as MetaGraphResponse<T> & T & { error?: MetaGraphResponse<T>['error'] }
   if (!res.ok || json.error) {
     const err = json.error || { message: `HTTP ${res.status}`, code: res.status }
+    const endpoint = redactMetaUrl(url.toString())
+    const fields = opts.query?.fields != null ? String(opts.query.fields) : opts.query?.metric != null ? String(opts.query.metric) : undefined
     console.warn('[meta.graph.error]', {
       status: res.status,
-      path: redactMetaUrl(url.toString()),
+      path: endpoint,
+      fields,
+      message: err.message,
       code: err.code,
       subcode: err.error_subcode,
       type: err.type,
+      fbtrace_id: err.fbtrace_id,
     })
-    throw classifyMetaGraphError(err)
+    throw classifyMetaGraphError(err, { endpoint, fields })
   }
   return json as T
 }

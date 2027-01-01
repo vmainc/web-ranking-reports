@@ -10,7 +10,7 @@ import {
 } from '~/server/services/social/socialConnections'
 import { markMetaReconnectRequired } from '~/server/services/social/agencyMetaIntegration'
 import { fetchPageMetrics, fetchRecentPosts } from '~/server/services/social/providers/metaFacebookPage'
-import { SocialErrorCode, SocialServiceError, isSocialServiceError } from '~/server/services/social/errors'
+import { SocialErrorCode, SocialServiceError, formatSocialSyncFailure, isSocialServiceError } from '~/server/services/social/errors'
 import { extractPocketBaseRelationId } from '~/server/utils/workspace'
 import {
   acquireFacebookSyncLock,
@@ -35,6 +35,8 @@ export async function syncFacebookConnection(
 ): Promise<{ ok: boolean; metricsStored: number; error?: string }> {
   const collectedAt = new Date().toISOString()
   const range = { start: daysAgoUtc(27), end: todayUtc() }
+  // Monthly reports viewed after month-end still need the previous calendar month of posts.
+  const postsRange = { start: daysAgoUtc(90), end: todayUtc() }
   let stored = 0
 
   try {
@@ -84,11 +86,12 @@ export async function syncFacebookConnection(
       if (res.id) stored += 1
     }
 
+    let postsError = ''
     try {
       const { posts, publishedCount } = await fetchRecentPosts({
         pageId,
         pageAccessToken: pageToken,
-        range,
+        range: postsRange,
       })
       const postsMetric = normalizedMetric({
         key: FACEBOOK_PAGE_METRICS.postsPublished.key,
@@ -96,8 +99,8 @@ export async function syncFacebookConnection(
         source: 'meta_graph',
         collectedAt,
         periodType: 'range',
-        periodStart: range.start,
-        periodEnd: range.end,
+        periodStart: postsRange.start,
+        periodEnd: postsRange.end,
         isExact: true,
       })
       const res = await upsertSocialMetricSnapshot(pb, {
@@ -124,17 +127,20 @@ export async function syncFacebookConnection(
         if (saved.id) stored += 1
       }
     } catch (e) {
+      const failure = formatSocialSyncFailure(e)
+      postsError = `Posts sync failed: ${failure.lastError}`.slice(0, 500)
       console.warn('[social.facebook.sync.posts_failed]', {
         connectionId: row.id,
         pageId,
-        code: isSocialServiceError(e) ? e.code : 'unknown',
+        range: postsRange,
+        ...failure.log,
       })
     }
 
     await updateSocialConnection(pb, row.id, {
-      status: 'active',
+      status: postsError ? 'error' : 'active',
       last_synced_at: collectedAt,
-      last_error: '',
+      last_error: postsError,
     })
     console.info('[social.facebook.sync.completed]', {
       connectionId: row.id,
@@ -144,17 +150,17 @@ export async function syncFacebookConnection(
     })
     return { ok: true, metricsStored: stored }
   } catch (e) {
-    const code = isSocialServiceError(e) ? e.code : SocialErrorCode.SOCIAL_SYNC_ERROR
-    const message = isSocialServiceError(e) ? e.publicMessage : 'Social sync failed'
+    const failure = formatSocialSyncFailure(e)
+    const code = failure.code
     console.warn('[social.facebook.sync.failed]', {
       connectionId: row.id,
       siteId: row.site,
       pageId: row.external_asset_id,
-      code,
+      ...failure.log,
     })
     await updateSocialConnection(pb, row.id, {
       status: code === SocialErrorCode.META_AUTH_EXPIRED ? 'reconnect_required' : 'error',
-      last_error: message.slice(0, 500),
+      last_error: failure.lastError,
       last_synced_at: collectedAt,
     })
     if (code === SocialErrorCode.META_AUTH_EXPIRED && row.agency_integration) {
@@ -165,14 +171,14 @@ export async function syncFacebookConnection(
           await markMetaReconnectRequired(
             pb,
             integ as Parameters<typeof markMetaReconnectRequired>[1],
-            message,
+            isSocialServiceError(e) ? e.publicMessage : failure.lastError,
           )
         } catch {
           /* ignore */
         }
       }
     }
-    return { ok: false, metricsStored: stored, error: message }
+    return { ok: false, metricsStored: stored, error: failure.lastError }
   }
 }
 
