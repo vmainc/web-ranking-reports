@@ -18,7 +18,8 @@ export default defineEventHandler(async (event) => {
 
   const pb = getAdminPb()
   await adminAuth(pb)
-  const { site } = await assertSiteAccess(pb, siteId, userId, false)
+  await assertSiteAccess(pb, siteId, userId, false)
+  const site = await pb.collection('sites').getOne(siteId)
 
   const body = (await readBody(event).catch(() => ({}))) as { maxKeywords?: number }
   const maxKeywords =

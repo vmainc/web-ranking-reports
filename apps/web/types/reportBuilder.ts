@@ -117,7 +117,7 @@ export interface BacklinksSettings {
 }
 
 export interface AiVisibilitySettings {
-  /** Fetch from DataForSEO when cache is empty or older than maxAgeDays. */
+  /** Ignored on load. Reports render the saved snapshot and never auto-fetch paid data. */
   autoRefresh: boolean
   maxAgeDays: number
   /** Rank-tracked keywords to include (0–5). */

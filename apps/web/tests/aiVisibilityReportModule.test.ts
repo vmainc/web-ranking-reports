@@ -6,16 +6,16 @@ import { REPORT_BUILDER_PAYLOAD_KEY } from '~/types/reportBuilder'
 import type { Report } from '~/types'
 
 describe('ai_visibility report module', () => {
-  it('creates an AI visibility module with refresh defaults', () => {
+  it('creates an AI visibility module that does not auto-refresh paid data', () => {
     const mod = createModule('ai_visibility', 0)
     expect(mod.type).toBe('ai_visibility')
     expect(mod.title).toBe('AI visibility')
     if (mod.type !== 'ai_visibility') throw new Error('expected ai_visibility')
-    expect(mod.settings.autoRefresh).toBe(true)
+    expect(mod.settings.autoRefresh).toBe(false)
     expect(mod.settings.maxAgeDays).toBe(30)
     expect(mod.settings.maxKeywords).toBe(5)
     expect(moduleTypeLabel('ai_visibility')).toBe('AI visibility')
-    expect(defaultSettingsForType('ai_visibility')).toMatchObject({ maxKeywords: 5 })
+    expect(defaultSettingsForType('ai_visibility')).toMatchObject({ autoRefresh: false, maxKeywords: 5 })
   })
 
   it('revives maxKeywords from saved payload and clamps it', () => {
@@ -55,5 +55,6 @@ describe('ai_visibility report module', () => {
     if (mod?.type !== 'ai_visibility') throw new Error('expected ai_visibility')
     expect(mod.settings.maxKeywords).toBe(5)
     expect(mod.settings.maxAgeDays).toBe(14)
+    expect(mod.settings.autoRefresh).toBe(false)
   })
 })

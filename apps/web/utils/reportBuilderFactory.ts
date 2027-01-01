@@ -113,7 +113,7 @@ function backlinksDefaults(): BacklinksSettings {
 
 function aiVisibilityDefaults(): AiVisibilitySettings {
   return {
-    autoRefresh: true,
+    autoRefresh: false,
     maxAgeDays: 30,
     maxKeywords: 5,
   }

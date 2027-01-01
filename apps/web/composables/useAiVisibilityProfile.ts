@@ -11,16 +11,9 @@ export type LoadAiVisibilityOptions = {
 export function useAiVisibilityProfile() {
   const { getHeaders } = useReportAuth()
 
-  async function loadLatest(siteId: string, opts: LoadAiVisibilityOptions = {}): Promise<AiVisibilityProfile | null> {
-    const query: Record<string, string> = {}
-    if (opts.refresh) query.refresh = '1'
-    if (opts.fetchIfMissing) query.fetchIfMissing = '1'
-    if (opts.maxAgeDays != null && opts.maxAgeDays > 0) query.maxAgeDays = String(opts.maxAgeDays)
-    if (opts.maxKeywords != null && opts.maxKeywords >= 0) query.maxKeywords = String(opts.maxKeywords)
-
+  async function loadLatest(siteId: string, _opts: LoadAiVisibilityOptions = {}): Promise<AiVisibilityProfile | null> {
     const raw = await $fetch<unknown>(`/api/sites/${siteId}/ai-visibility/latest`, {
       headers: getHeaders(),
-      query,
     })
     if (raw == null) return null
     return isAiVisibilityProfile(raw) ? raw : null
