@@ -1,7 +1,7 @@
 import type PocketBase from 'pocketbase'
 import { FACEBOOK_PAGE_METRICS } from '~/server/services/social/metrics/registry'
 import { normalizedMetric } from '~/server/services/social/metrics/normalize'
-import { upsertSocialMetricSnapshot } from '~/server/services/social/snapshots'
+import { upsertSocialMetricSnapshot, upsertSocialMetricSnapshotsBestEffort } from '~/server/services/social/snapshots'
 import { upsertSocialPost } from '~/server/services/social/socialPosts'
 import {
   decryptPageToken,
@@ -73,18 +73,16 @@ export async function syncFacebookConnection(
       range,
       collectedAt,
     })
-    for (const metric of metrics) {
-      const res = await upsertSocialMetricSnapshot(pb, {
-        siteId: row.site,
-        connectionId: row.id,
-        provider: row.provider,
-        platform: row.platform,
-        assetType: row.asset_type,
-        metric,
-        snapshotDate: todayUtc(),
-      })
-      if (res.id) stored += 1
-    }
+    const metricWrites = await upsertSocialMetricSnapshotsBestEffort(pb, {
+      siteId: row.site,
+      connectionId: row.id,
+      provider: row.provider,
+      platform: row.platform,
+      assetType: row.asset_type,
+      metrics,
+      snapshotDate: todayUtc(),
+    })
+    stored += metricWrites.stored
 
     let postsError = ''
     try {
@@ -103,28 +101,48 @@ export async function syncFacebookConnection(
         periodEnd: postsRange.end,
         isExact: true,
       })
-      const res = await upsertSocialMetricSnapshot(pb, {
-        siteId: row.site,
-        connectionId: row.id,
-        provider: row.provider,
-        platform: row.platform,
-        assetType: row.asset_type,
-        metric: postsMetric,
-        snapshotDate: todayUtc(),
-      })
-      if (res.id) stored += 1
-      for (const post of posts) {
-        const saved = await upsertSocialPost(pb, {
+      try {
+        const res = await upsertSocialMetricSnapshot(pb, {
           siteId: row.site,
           connectionId: row.id,
           provider: row.provider,
           platform: row.platform,
           assetType: row.asset_type,
-          post,
-          collectedAt,
+          metric: postsMetric,
           snapshotDate: todayUtc(),
         })
-        if (saved.id) stored += 1
+        if (res.id) stored += 1
+      } catch (e) {
+        const detail = e instanceof Error ? e.message : String(e ?? 'posts metric write failed')
+        console.warn('[social.facebook.sync.posts_metric_write_failed]', {
+          connectionId: row.id,
+          pageId,
+          value: publishedCount,
+          message: detail.slice(0, 300),
+        })
+      }
+      for (const post of posts) {
+        try {
+          const saved = await upsertSocialPost(pb, {
+            siteId: row.site,
+            connectionId: row.id,
+            provider: row.provider,
+            platform: row.platform,
+            assetType: row.asset_type,
+            post,
+            collectedAt,
+            snapshotDate: todayUtc(),
+          })
+          if (saved.id) stored += 1
+        } catch (e) {
+          const detail = e instanceof Error ? e.message : String(e ?? 'post write failed')
+          console.warn('[social.facebook.sync.post_write_failed]', {
+            connectionId: row.id,
+            pageId,
+            postId: post.externalId,
+            message: detail.slice(0, 300),
+          })
+        }
       }
     } catch (e) {
       const failure = formatSocialSyncFailure(e)
@@ -137,10 +155,14 @@ export async function syncFacebookConnection(
       })
     }
 
+    const writeError = metricWrites.errors.length
+      ? `Metric snapshot write failed: ${metricWrites.errors.join('; ')}`.slice(0, 500)
+      : ''
+    const lastError = postsError || writeError
     await updateSocialConnection(pb, row.id, {
-      status: postsError ? 'error' : 'active',
+      status: lastError ? 'error' : 'active',
       last_synced_at: collectedAt,
-      last_error: postsError,
+      last_error: lastError,
     })
     console.info('[social.facebook.sync.completed]', {
       connectionId: row.id,

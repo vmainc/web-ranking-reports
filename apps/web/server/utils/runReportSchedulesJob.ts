@@ -241,7 +241,9 @@ export async function runReportSchedulesJob(): Promise<void> {
             siteId,
             recipientEmail: to,
             reportLabel: subject || `Scheduled report: ${siteName}`,
-          }).catch(() => {})
+          }).catch((e) => {
+            console.warn('[crm] log report_sent failed', e)
+          })
           const okPatch = pickSchedulePatch(fieldNames, {
             last_delivery_status: 'delivered',
             last_delivery_error: '',
