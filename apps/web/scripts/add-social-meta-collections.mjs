@@ -196,7 +196,8 @@ async function main() {
       sel('platform', ['facebook', 'instagram']),
       sel('asset_type', ['facebook_page', 'instagram_business_account', 'ad_account']),
       text('metric_key', 120, true),
-      { name: 'value', type: 'number', required: true, options: { min: null, max: null, noDecimal: false } },
+      // 0 is a valid metric. PocketBase treats required number 0 as blank.
+      { name: 'value', type: 'number', required: false, options: { min: null, max: null, noDecimal: false } },
       text('source', 80, true),
       { name: 'is_exact', type: 'bool', required: false, options: {} },
       { name: 'confidence', type: 'number', required: false, options: { min: null, max: null, noDecimal: false } },

@@ -81,10 +81,16 @@ export async function upsertSocialMetricSnapshot(
     dedupe_key,
   }
 
+  let existing: SnapshotRow | null = null
   try {
-    const existing = await pb.collection(COLLECTIONS.socialMetricSnapshots).getFirstListItem<SnapshotRow>(
+    existing = await pb.collection(COLLECTIONS.socialMetricSnapshots).getFirstListItem<SnapshotRow>(
       `dedupe_key = "${dedupe_key.replace(/"/g, '\\"')}"`,
     )
+  } catch {
+    existing = null
+  }
+
+  if (existing?.id) {
     await pb.collection(COLLECTIONS.socialMetricSnapshots).update(existing.id, {
       value: payload.value,
       source: payload.source,
@@ -93,10 +99,52 @@ export async function upsertSocialMetricSnapshot(
       confidence: payload.confidence,
     })
     return { id: existing.id, created: false }
-  } catch {
-    const created = await pb.collection(COLLECTIONS.socialMetricSnapshots).create<SnapshotRow>(payload)
-    return { id: created.id, created: true }
   }
+
+  const created = await pb.collection(COLLECTIONS.socialMetricSnapshots).create<SnapshotRow>(payload)
+  return { id: created.id, created: true }
+}
+
+export async function upsertSocialMetricSnapshotsBestEffort(
+  pb: PocketBase,
+  opts: {
+    siteId: string
+    connectionId: string
+    provider: string
+    platform: string
+    assetType: string
+    metrics: NormalizedSocialMetric[]
+    snapshotDate?: string
+  },
+): Promise<{ stored: number; failed: number; errors: string[] }> {
+  let stored = 0
+  let failed = 0
+  const errors: string[] = []
+  for (const metric of opts.metrics) {
+    try {
+      const res = await upsertSocialMetricSnapshot(pb, {
+        siteId: opts.siteId,
+        connectionId: opts.connectionId,
+        provider: opts.provider,
+        platform: opts.platform,
+        assetType: opts.assetType,
+        metric,
+        snapshotDate: opts.snapshotDate,
+      })
+      if (res.id) stored += 1
+    } catch (e) {
+      failed += 1
+      const detail = e instanceof Error ? e.message : String(e ?? 'snapshot write failed')
+      errors.push(`${metric.key}: ${detail}`.slice(0, 240))
+      console.warn('[social.snapshot.write_failed]', {
+        connectionId: opts.connectionId,
+        metricKey: metric.key,
+        value: metric.value,
+        message: detail.slice(0, 300),
+      })
+    }
+  }
+  return { stored, failed, errors }
 }
 
 export async function listSnapshotsForConnection(

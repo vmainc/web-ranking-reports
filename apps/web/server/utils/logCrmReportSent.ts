@@ -1,9 +1,11 @@
 import type PocketBase from 'pocketbase'
+import { formatPocketBaseError } from '~/server/utils/pocketBaseError'
+import { extractPocketBaseRelationId } from '~/server/utils/workspace'
 
 type CrmClientRow = {
   id: string
   email?: string | null
-  site?: string | null
+  site?: unknown
 }
 
 function normalizeEmail(email: string): string {
@@ -12,6 +14,17 @@ function normalizeEmail(email: string): string {
 
 function clientEmail(client: CrmClientRow): string {
   return typeof client.email === 'string' ? normalizeEmail(client.email) : ''
+}
+
+function clientSiteId(client: CrmClientRow): string {
+  return extractPocketBaseRelationId(client.site)
+}
+
+/** PocketBase date fields accept ISO strings; keep a stable UTC value. */
+export function crmHappenedAt(iso?: string): string {
+  const d = iso ? new Date(iso) : new Date()
+  if (Number.isNaN(d.getTime())) return new Date().toISOString()
+  return d.toISOString()
 }
 
 /**
@@ -32,7 +45,7 @@ export async function logCrmReportSent(
   const recipient = normalizeEmail(opts.recipientEmail)
   if (!recipient || !recipient.includes('@')) return
 
-  const happenedAt = opts.happenedAt ?? new Date().toISOString()
+  const happenedAt = crmHappenedAt(opts.happenedAt)
 
   let clients: CrmClientRow[] = []
   try {
@@ -40,16 +53,24 @@ export async function logCrmReportSent(
       filter: `user = ${JSON.stringify(crmOwnerId)}`,
       fields: 'id,email,site',
     })
-  } catch {
+  } catch (e) {
+    console.warn('[crm] log report_sent client lookup failed', {
+      siteId,
+      recipient,
+      error: formatPocketBaseError(e),
+    })
     return
   }
 
-  const bySite = clients.find((c) => c.site === siteId)
+  const bySite = clients.find((c) => clientSiteId(c) === siteId)
   const byEmail = clients.find((c) => clientEmail(c) === recipient)
   const client = bySite ?? byEmail
-  if (!client) return
+  if (!client) {
+    console.info('[crm] log report_sent skipped; no CRM client matched', { siteId, recipient })
+    return
+  }
 
-  const summary = reportLabel.trim() || 'Report emailed'
+  const summary = (reportLabel.trim() || 'Report emailed').slice(0, 5000)
 
   try {
     await pb.collection('crm_contact_points').create({
@@ -59,8 +80,23 @@ export async function logCrmReportSent(
       happened_at: happenedAt,
       summary,
     })
+  } catch (e) {
+    console.warn('[crm] log report_sent failed', {
+      clientId: client.id,
+      siteId,
+      recipient,
+      kind: 'report_sent',
+      error: formatPocketBaseError(e),
+    })
+    return
+  }
+
+  try {
     await pb.collection('crm_clients').update(client.id, { last_activity_at: happenedAt })
   } catch (e) {
-    console.warn('[crm] log report_sent failed', e)
+    console.warn('[crm] log report_sent saved, but last_activity_at update failed', {
+      clientId: client.id,
+      error: formatPocketBaseError(e),
+    })
   }
 }
