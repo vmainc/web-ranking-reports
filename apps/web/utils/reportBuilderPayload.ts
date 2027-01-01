@@ -148,7 +148,8 @@ function reviveModule(raw: unknown, fallbackOrder: number): ReportModule | null 
     const maxAge = Number(merged.maxAgeDays)
     const maxKeywords = Number(merged.maxKeywords)
     settings = {
-      autoRefresh: typeof merged.autoRefresh === 'boolean' ? merged.autoRefresh : d.autoRefresh,
+      // Reports never auto-fetch paid DataForSEO data, even if an older layout saved autoRefresh: true.
+      autoRefresh: false,
       maxAgeDays: Number.isFinite(maxAge) && maxAge > 0 ? Math.min(365, Math.round(maxAge)) : d.maxAgeDays,
       maxKeywords: Number.isFinite(maxKeywords) && maxKeywords >= 0 ? Math.min(5, Math.round(maxKeywords)) : d.maxKeywords,
     } as ReportModule['settings']

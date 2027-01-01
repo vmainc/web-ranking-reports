@@ -95,6 +95,16 @@ docker compose -f infra/docker-compose.yml restart pb
 
 Confirm migrations in the PB logs if needed: `docker compose -f infra/docker-compose.yml logs pb | tail -50`.
 
+Production starts PocketBase with an empty migrations directory, so new files are **not** applied by restart alone. Stop PocketBase and apply each file:
+
+```bash
+# VPS: from repo root, after git pull. Back up PocketBase first.
+./infra/run-pb-migration.sh 1799000000_sites_ai_visibility_fields.js
+./infra/run-pb-migration.sh 1799000100_created_agency_plans.js
+```
+
+`1799000000_sites_ai_visibility_fields.js` adds `sites.ai_visibility_snapshot`, `sites.backlinks_snapshot`, `sites.ai_visibility_history`, and `sites.ai_visibility_monthly_refresh`. `1799000100_created_agency_plans.js` creates `agency_plans`. Both are safe to re-run.
+
 ### Billing / Stripe (`subscriptions`, `usage_limits`)
 
 Repo migrations under `apps/pb/pb_migrations/` include `1778705561_created_subscriptions.js` (and related files) for **fresh** PocketBase installs that run with a non-empty migrations directory.

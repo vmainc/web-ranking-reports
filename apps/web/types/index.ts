@@ -47,6 +47,10 @@ export interface Site {
   backlinks_snapshot?: Record<string, unknown> | null
   /** Cached LLM Mentions / AI visibility snapshot from DataForSEO. */
   ai_visibility_snapshot?: Record<string, unknown> | null
+  /** Compact last-12 AI visibility points for trend display. */
+  ai_visibility_history?: Array<Record<string, unknown>> | null
+  /** When true, the monthly job refreshes this site. Default off. */
+  ai_visibility_monthly_refresh?: boolean | null
   rank_tracking_config?: Record<string, unknown> | null
   /** Optional per-site report colors; empty fields fall back to agency branding. */
   report_branding?: { primary?: string; accent?: string; text?: string } | null

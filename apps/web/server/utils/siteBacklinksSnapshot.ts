@@ -1,6 +1,11 @@
 import type PocketBase from 'pocketbase'
 import { getDataForSeoCredentials } from '~/server/utils/dataforseo'
 import { fetchBacklinksProfile } from '~/server/utils/dataforseoBacklinks'
+import {
+  AI_VISIBILITY_MIGRATION_HINT,
+  assertSitesFieldsExist,
+} from '~/server/utils/sitesCollectionFields'
+import { snapshotPersisted } from '~/utils/aiVisibilityHistory'
 
 type SiteRow = { domain?: string; backlinks_snapshot?: unknown }
 
@@ -11,14 +16,12 @@ export type ResolveBacklinksSnapshotOptions = {
   maxAgeDays?: number
 }
 
-const SNAPSHOT_MIGRATION_HINT =
-  'Run on the PocketBase host: node apps/web/scripts/add-sites-dataforseo-snapshot-fields.mjs'
-
 async function persistBacklinksSnapshot(
   pb: PocketBase,
   siteId: string,
   data: Record<string, unknown>,
 ): Promise<void> {
+  const fetchedAt = typeof data.fetchedAt === 'string' ? data.fetchedAt : ''
   try {
     await pb.collection('sites').update(siteId, { backlinks_snapshot: data })
   } catch (e) {
@@ -27,7 +30,21 @@ async function persistBacklinksSnapshot(
     console.error(`[backlinks] failed to persist snapshot for site ${siteId}:`, detail)
     throw createError({
       statusCode: 503,
-      message: `Backlink data was fetched but could not be saved on this site. ${SNAPSHOT_MIGRATION_HINT}`,
+      message: `Backlink data was fetched but could not be saved on this site. ${AI_VISIBILITY_MIGRATION_HINT}`,
+    })
+  }
+
+  const saved = await pb.collection('sites').getOne<{ backlinks_snapshot?: unknown }>(siteId)
+  if (fetchedAt && !snapshotPersisted(saved.backlinks_snapshot, fetchedAt)) {
+    throw createError({
+      statusCode: 503,
+      message: `Backlink data was fetched but did not persist on this site. ${AI_VISIBILITY_MIGRATION_HINT}`,
+    })
+  }
+  if (!fetchedAt && (saved.backlinks_snapshot == null || typeof saved.backlinks_snapshot !== 'object')) {
+    throw createError({
+      statusCode: 503,
+      message: `Backlink data was fetched but did not persist on this site. ${AI_VISIBILITY_MIGRATION_HINT}`,
     })
   }
 }
@@ -57,6 +74,8 @@ export async function resolveSiteBacklinksSnapshot(
   if (!needsFetch) {
     return hasSnap ? (existing as Record<string, unknown>) : null
   }
+
+  await assertSitesFieldsExist(pb, ['backlinks_snapshot'], AI_VISIBILITY_MIGRATION_HINT)
 
   const domain = site.domain?.trim()
   if (!domain) {

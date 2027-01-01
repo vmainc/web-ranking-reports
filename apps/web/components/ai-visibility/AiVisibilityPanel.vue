@@ -35,9 +35,9 @@ const keywordLimit = computed(() => (props.compact ? 5 : 8))
 <template>
   <div class="space-y-4">
     <p v-if="error" class="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800">{{ error }}</p>
-    <p v-else-if="loading" class="text-sm text-surface-500">Loading AI visibility…</p>
-    <p v-else-if="!data" class="text-sm text-surface-500">{{ emptyHint }}</p>
-    <template v-else>
+    <p v-if="loading && !data" class="text-sm text-surface-500">Loading AI visibility…</p>
+    <p v-else-if="!data && !error" class="text-sm text-surface-500">{{ emptyHint }}</p>
+    <template v-else-if="data">
       <p class="text-[11px] text-surface-500">
         Domain <span class="font-mono text-surface-700">{{ data.target }}</span>
         · {{ formatAiVisibilityWhen(data.fetchedAt) }}
@@ -146,7 +146,7 @@ const keywordLimit = computed(() => (props.compact ? 5 : 8))
       </div>
 
       <p class="text-[11px] leading-snug text-surface-500">
-        Metrics from DataForSEO LLM Mentions (US / English). Domain totals and keyword rows are separate queries — keyword brand mentions do not add up to the domain total. AI search volume is an estimate for the filtered result set, not Google Search volume. Refresh to reload after this update.
+        Metrics from DataForSEO LLM Mentions (US / English). Domain totals and keyword rows are separate queries — keyword brand mentions do not add up to the domain total. AI search volume is an estimate for the filtered result set, not Google Search volume.
       </p>
     </template>
   </div>

@@ -2,9 +2,10 @@ import { ClientResponseError } from 'pocketbase'
 import { getMethod, readBody } from 'h3'
 import { getAdminPb, adminAuth, getUserIdFromRequest } from '~/server/utils/pbServer'
 import type { AgencyPlannerInput, AgencyPlannerResult } from '~/server/utils/agencyPlannerAI'
+import { AGENCY_PLANS_MIGRATION_HINT, assertCollectionExists } from '~/server/utils/sitesCollectionFields'
 
 const MISSING_COLLECTION_HINT =
-  'Agency Planner database table is missing on the server. On the VPS run: ./infra/run-agency-plans-collection.sh'
+  'Agency Planner database table is missing on the server. Apply PocketBase migration 1799000100_created_agency_plans.js with PocketBase stopped: ./infra/run-pb-migration.sh 1799000100_created_agency_plans.js'
 
 function sanitizePlanForStorage(plan: AgencyPlannerResult): AgencyPlannerResult {
   const goals = (Array.isArray(plan.goals) ? plan.goals : [])
@@ -89,6 +90,7 @@ export default defineEventHandler(async (event) => {
 
   const pb = getAdminPb()
   await adminAuth(pb)
+  await assertCollectionExists(pb, 'agency_plans', AGENCY_PLANS_MIGRATION_HINT)
 
   const rawText = (body.raw_response ?? body.raw_claude ?? '').slice(0, 100000) || null
   const base = {
@@ -110,6 +112,10 @@ export default defineEventHandler(async (event) => {
   for (const payload of attempts) {
     try {
       const row = await pb.collection('agency_plans').create(payload)
+      const saved = await pb.collection('agency_plans').getOne(row.id).catch(() => null)
+      if (!saved) {
+        throw createError({ statusCode: 503, message: 'Plan was created but could not be read back from PocketBase.' })
+      }
       return { id: row.id, saved: true }
     } catch (e) {
       lastError = e

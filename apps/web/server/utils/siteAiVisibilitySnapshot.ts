@@ -1,8 +1,19 @@
 import type PocketBase from 'pocketbase'
 import { getDataForSeoCredentials } from '~/server/utils/dataforseo'
 import { fetchAiVisibilityProfile, MAX_KEYWORDS_PER_FETCH } from '~/server/utils/dataforseoAiVisibility'
+import {
+  AI_VISIBILITY_MIGRATION_HINT,
+  assertSitesFieldsExist,
+  getCollectionFieldNames,
+} from '~/server/utils/sitesCollectionFields'
+import { appendAiVisibilityHistory, snapshotPersisted } from '~/utils/aiVisibilityHistory'
+import { isAiVisibilityProfile } from '~/types/aiVisibility'
 
-type SiteRow = { domain?: string; ai_visibility_snapshot?: unknown }
+type SiteRow = {
+  domain?: string
+  ai_visibility_snapshot?: unknown
+  ai_visibility_history?: unknown
+}
 
 export type ResolveAiVisibilitySnapshotOptions = {
   refresh?: boolean
@@ -11,9 +22,6 @@ export type ResolveAiVisibilitySnapshotOptions = {
   /** Include up to N tracked keywords (from rank_keywords). */
   maxKeywords?: number
 }
-
-const SNAPSHOT_MIGRATION_HINT =
-  'Run on the PocketBase host: node apps/web/scripts/add-sites-dataforseo-snapshot-fields.mjs'
 
 async function loadTrackedKeywords(pb: PocketBase, siteId: string, limit: number): Promise<string[]> {
   if (limit <= 0) return []
@@ -39,20 +47,45 @@ async function loadTrackedKeywords(pb: PocketBase, siteId: string, limit: number
   }
 }
 
+export async function assertAiVisibilitySnapshotField(pb: PocketBase): Promise<void> {
+  await assertSitesFieldsExist(
+    pb,
+    ['ai_visibility_snapshot'],
+    AI_VISIBILITY_MIGRATION_HINT,
+  )
+}
+
 async function persistAiVisibilitySnapshot(
   pb: PocketBase,
   siteId: string,
   data: Record<string, unknown>,
+  previousHistory: unknown,
 ): Promise<void> {
+  const fetchedAt = typeof data.fetchedAt === 'string' ? data.fetchedAt : ''
+  const patch: Record<string, unknown> = { ai_visibility_snapshot: data }
+
+  const fieldNames = await getCollectionFieldNames(pb, 'sites')
+  if (fieldNames.has('ai_visibility_history') && isAiVisibilityProfile(data)) {
+    patch.ai_visibility_history = appendAiVisibilityHistory(previousHistory, data)
+  }
+
   try {
-    await pb.collection('sites').update(siteId, { ai_visibility_snapshot: data })
+    await pb.collection('sites').update(siteId, patch)
   } catch (e) {
     const detail =
       e && typeof e === 'object' && 'message' in e ? String((e as { message?: string }).message) : String(e)
     console.error(`[ai-visibility] failed to persist snapshot for site ${siteId}:`, detail)
     throw createError({
       statusCode: 503,
-      message: `AI visibility data was fetched but could not be saved on this site. ${SNAPSHOT_MIGRATION_HINT}`,
+      message: `AI visibility data was fetched but could not be saved on this site. ${AI_VISIBILITY_MIGRATION_HINT}`,
+    })
+  }
+
+  const saved = await pb.collection('sites').getOne<{ ai_visibility_snapshot?: unknown }>(siteId)
+  if (!snapshotPersisted(saved.ai_visibility_snapshot, fetchedAt)) {
+    throw createError({
+      statusCode: 503,
+      message: `AI visibility data was fetched but did not persist on this site. ${AI_VISIBILITY_MIGRATION_HINT}`,
     })
   }
 }
@@ -83,6 +116,8 @@ export async function resolveSiteAiVisibilitySnapshot(
     return hasSnap ? (existing as Record<string, unknown>) : null
   }
 
+  await assertAiVisibilitySnapshotField(pb)
+
   const domain = site.domain?.trim()
   if (!domain) {
     throw createError({ statusCode: 400, message: 'Site has no domain' })
@@ -103,6 +138,6 @@ export async function resolveSiteAiVisibilitySnapshot(
   const keywords = await loadTrackedKeywords(pb, siteId, kwLimit)
   const data = await fetchAiVisibilityProfile(credentials, domain, keywords)
   const payload = data as unknown as Record<string, unknown>
-  await persistAiVisibilitySnapshot(pb, siteId, payload)
+  await persistAiVisibilitySnapshot(pb, siteId, payload, site.ai_visibility_history)
   return payload
 }
