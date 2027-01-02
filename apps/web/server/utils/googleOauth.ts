@@ -18,9 +18,21 @@ export interface BuildGoogleAuthUrlOptions {
   state: string
   accessType?: 'online' | 'offline'
   /** When set, adds `prompt` query param (e.g. `consent` for refresh tokens). */
-  prompt?: 'none' | 'consent' | 'select_account'
+  prompt?: 'none' | 'consent' | 'select_account' | 'select_account consent'
   includeGrantedScopes?: boolean
 }
+
+export const YOUTUBE_OAUTH_SCOPES = [
+  'https://www.googleapis.com/auth/youtube.readonly',
+  'https://www.googleapis.com/auth/yt-analytics.readonly',
+] as const
+
+export const YOUTUBE_CONNECT_SCOPES = [
+  'openid',
+  'email',
+  'profile',
+  ...YOUTUBE_OAUTH_SCOPES,
+]
 
 const DEFAULT_SCOPES = [
   'openid',
@@ -49,6 +61,15 @@ export function mergeGoogleScopeStrings(previous: string | undefined | null, inc
     set.add(s)
   }
   return [...set].join(' ')
+}
+
+/** True if stored OAuth scopes include YouTube Data + Analytics read access. */
+export function hasStoredGoogleYoutubeScope(scopeString: string | undefined | null): boolean {
+  if (!scopeString?.trim()) return false
+  const parts = scopeString.split(/\s+/).map((s) => s.toLowerCase())
+  const data = parts.some((s) => s.includes('/auth/youtube.readonly') || s.endsWith('/auth/youtube'))
+  const analytics = parts.some((s) => s.includes('yt-analytics.readonly') || s.includes('/auth/yt-analytics'))
+  return data && analytics
 }
 
 /** True if stored OAuth scopes include Calendar API read access. */

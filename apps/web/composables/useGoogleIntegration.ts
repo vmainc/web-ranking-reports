@@ -46,7 +46,7 @@ function authHeaders(): Record<string, string> {
 }
 
 /** Passed to OAuth state so the callback can return to a specific post-connect page. */
-export type GoogleAfterConnect = 'setup' | 'dashboard' | 'business-profile'
+export type GoogleAfterConnect = 'setup' | 'dashboard' | 'business-profile' | 'youtube'
 
 export function useGoogleIntegration() {
   async function getAuthUrl(siteId: string, forceConsent?: boolean, afterConnect?: GoogleAfterConnect): Promise<string> {

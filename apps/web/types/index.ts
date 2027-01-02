@@ -8,6 +8,7 @@ export type IntegrationProvider =
   | 'google_ads'
   | 'google_local_services_ads'
   | 'google_calendar'
+  | 'youtube'
   | 'woocommerce'
   | 'bing_webmaster'
 

@@ -28,7 +28,12 @@ The app requests:
 - `https://www.googleapis.com/auth/analytics.readonly` — read GA4 data  
 - `https://www.googleapis.com/auth/webmasters.readonly` — Search Console (if you add that later)
 
-No change needed unless you add more Google products.
+YouTube (per-site channel reporting) also needs **YouTube Data API v3** and **YouTube Analytics API** on this same project, plus these consent-screen scopes:
+
+- `https://www.googleapis.com/auth/youtube.readonly`
+- `https://www.googleapis.com/auth/yt-analytics.readonly`
+
+See `docs/YOUTUBE.md`. Existing Analytics / Search Console tokens stay valid; YouTube uses incremental consent.
 
 ## 4. If you see 403 or “Could not list GA properties”
 

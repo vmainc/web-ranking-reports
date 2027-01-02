@@ -83,6 +83,7 @@ function coerceType(t: unknown): ReportModuleType | null {
     'meta_ads',
     'facebook_social',
     'facebook_posts',
+    'youtube',
     'backlinks',
     'ai_visibility',
     'ai_insights',
@@ -154,7 +155,7 @@ function reviveModule(raw: unknown, fallbackOrder: number): ReportModule | null 
       maxKeywords: Number.isFinite(maxKeywords) && maxKeywords >= 0 ? Math.min(5, Math.round(maxKeywords)) : d.maxKeywords,
     } as ReportModule['settings']
   }
-  if (type === 'google_ads_clicks' || type === 'local_services_ads' || type === 'meta_ads' || type === 'facebook_social' || type === 'facebook_posts') {
+  if (type === 'google_ads_clicks' || type === 'local_services_ads' || type === 'meta_ads' || type === 'facebook_social' || type === 'facebook_posts' || type === 'youtube') {
     const merged = { ...defaults, ...(isRecord(settingsRaw) ? settingsRaw : {}) } as Record<string, unknown>
     const d = defaults as { rangePreset: string; compareToPrevious: boolean; maxPosts?: number }
     const maxPosts = Number(merged.maxPosts)
@@ -231,7 +232,7 @@ function inferDateRangeFromPages(pages: ReportPage[]): ReportDateRangeSettings {
           compareToPrevious: m.settings.compareToPrevious,
         }
       }
-      if (m.type === 'google_ads_clicks' || m.type === 'local_services_ads' || m.type === 'meta_ads' || m.type === 'facebook_social' || m.type === 'facebook_posts') {
+      if (m.type === 'google_ads_clicks' || m.type === 'local_services_ads' || m.type === 'meta_ads' || m.type === 'facebook_social' || m.type === 'facebook_posts' || m.type === 'youtube') {
         return {
           rangePreset: coerceReportDateRangePreset(m.settings.rangePreset),
           compareToPrevious: m.settings.compareToPrevious,
@@ -282,7 +283,7 @@ export function syncModulesToReportDateRange(
           },
         }
       }
-      if (m.type === 'google_ads_clicks' || m.type === 'local_services_ads' || m.type === 'meta_ads' || m.type === 'facebook_social' || m.type === 'facebook_posts') {
+      if (m.type === 'google_ads_clicks' || m.type === 'local_services_ads' || m.type === 'meta_ads' || m.type === 'facebook_social' || m.type === 'facebook_posts' || m.type === 'youtube') {
         return {
           ...m,
           settings: {

@@ -38,6 +38,8 @@ describe('stateSign email_sending', () => {
   it('still verifies site and account modes', () => {
     const site = createState(SECRET, 'site1', 'user1', 'dashboard', 'site')
     expect(verifyState(SECRET, site)?.siteId).toBe('site1')
+    const youtube = createState(SECRET, 'site1', 'user1', 'youtube', 'site')
+    expect(verifyState(SECRET, youtube)?.afterConnect).toBe('youtube')
     const account = createState(SECRET, '', 'user1', undefined, 'account')
     expect(verifyState(SECRET, account)?.mode).toBe('account')
   })
