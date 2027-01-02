@@ -129,7 +129,7 @@ export const REPORT_BUILDER_LIBRARY_GROUPS: ReportLibraryAccordionGroup[] = [
   {
     id: 'social',
     title: 'Social',
-    subtitle: 'Facebook Page performance from stored snapshots',
+    subtitle: 'Facebook and YouTube performance from stored snapshots',
     items: [
       {
         key: 'facebook_social',
@@ -142,6 +142,12 @@ export const REPORT_BUILDER_LIBRARY_GROUPS: ReportLibraryAccordionGroup[] = [
         type: 'facebook_posts',
         title: 'Facebook posts',
         description: 'Top Page posts with reach, reactions, comments, and shares from stored Insights.',
+      },
+      {
+        key: 'youtube',
+        type: 'youtube',
+        title: 'YouTube',
+        description: 'Channel stats, period views and watch time, top videos, and traffic sources from stored snapshots.',
       },
     ],
   },
@@ -247,6 +253,7 @@ export function moduleTypeLabel(type: ReportModuleType): string {
   if (type === 'meta_ads') return 'Meta Ads'
   if (type === 'facebook_social') return 'Facebook'
   if (type === 'facebook_posts') return 'Facebook posts'
+  if (type === 'youtube') return 'YouTube'
   if (type === 'backlinks') return 'Backlink profile'
   if (type === 'ai_visibility') return 'AI visibility'
   if (type === 'keyword_rankings') return 'Keyword rankings'

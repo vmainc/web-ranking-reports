@@ -440,6 +440,12 @@ watch(
       </p>
     </template>
 
+    <template v-else-if="module.type === 'youtube'">
+      <p class="text-[11px] leading-snug text-surface-500">
+        Uses persisted YouTube snapshots for this site. Reports never call YouTube live. Connect a channel on the site’s YouTube page.
+      </p>
+    </template>
+
     <template v-else-if="module.type === 'facebook_posts'">
       <p class="text-[11px] leading-snug text-surface-500">
         Top Page posts from stored Insights. Reaction and comment counts come from Page Insights, not visitor-content permissions.

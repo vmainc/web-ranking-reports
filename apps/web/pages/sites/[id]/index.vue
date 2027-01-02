@@ -346,6 +346,7 @@ const woocommerceEnabled = (useRuntimeConfig().public as { woocommerceEnabled?: 
 const wooIntegrationConfigured = ref(false)
 const bingIntegrationConfigured = ref(false)
 const facebookIntegrationConfigured = ref(false)
+const youtubeConfigured = ref(false)
 const metaAdsConfigured = ref(false)
 const rankTrackingConfigured = ref(false)
 const lighthouseConfigured = ref(false)
@@ -457,6 +458,15 @@ const siteIntegrationCards = computed((): SiteIntCard[] => {
       subtitle: 'Page tracking, followers, and Meta Page Insights',
       href: `${base}/social`,
       brandIconUrl: null,
+    })
+  }
+  if (youtubeConfigured.value) {
+    out.push({
+      key: 'youtube',
+      title: 'YouTube',
+      subtitle: 'Channel views, watch time, top videos, and traffic sources',
+      href: `${base}/youtube`,
+      brandIconUrl: brandIconCdnUrl(BRAND_ICON_BY_DASH_KEY.youtube),
     })
   }
   if (metaAdsConfigured.value) {
@@ -628,6 +638,14 @@ const addIntegrationOptions = computed((): AddIntegrationOption[] => {
       to: `${base}/social`,
     })
   }
+  if (!youtubeConfigured.value) {
+    out.push({
+      key: 'youtube',
+      title: 'YouTube',
+      description: 'Connect a YouTube channel for views, watch time, and traffic sources.',
+      to: `${base}/youtube`,
+    })
+  }
   if (!metaAdsConfigured.value) {
     out.push({
       key: 'meta-ads',
@@ -704,13 +722,14 @@ async function loadIntegrationFlags() {
     wooIntegrationConfigured.value = false
     bingIntegrationConfigured.value = false
     facebookIntegrationConfigured.value = false
+    youtubeConfigured.value = false
     metaAdsConfigured.value = false
     rankTrackingConfigured.value = false
     lighthouseConfigured.value = false
     return
   }
   const sid = site.value.id
-  const [w, b, social, rankList, lhMobile, lhDesktop] = await Promise.all([
+  const [w, b, social, youtube, rankList, lhMobile, lhDesktop] = await Promise.all([
     woocommerceEnabled
       ? $fetch<{ configured: boolean }>('/api/woocommerce/config', {
           query: { siteId: sid },
@@ -724,6 +743,10 @@ async function loadIntegrationFlags() {
     $fetch<{ facebook?: unknown; metaAds?: unknown }>(`/api/sites/${sid}/social/connections`, {
       headers: authHeaders(),
     }).catch(() => ({ facebook: null, metaAds: null })),
+    $fetch<{ channel?: unknown }>(`/api/google/youtube/status`, {
+      query: { siteId: sid },
+      headers: authHeaders(),
+    }).catch(() => ({ channel: null })),
     $fetch<{ keywords?: unknown[] }>(`/api/sites/${sid}/rank-tracking/list`, {
       query: { skipBackfill: '1' },
       headers: authHeaders(),
@@ -740,6 +763,7 @@ async function loadIntegrationFlags() {
   wooIntegrationConfigured.value = !!w.configured
   bingIntegrationConfigured.value = !!b.configured
   facebookIntegrationConfigured.value = !!social.facebook
+  youtubeConfigured.value = !!youtube.channel
   metaAdsConfigured.value = !!social.metaAds
   rankTrackingConfigured.value = (rankList.keywords?.length ?? 0) > 0
   lighthouseConfigured.value = lhMobile != null || lhDesktop != null

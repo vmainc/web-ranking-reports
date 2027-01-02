@@ -102,6 +102,7 @@ function providerLabel(p: IntegrationProvider): string {
     google_ads: 'Google Ads',
     google_local_services_ads: 'Google Local Service Ads',
     google_calendar: 'Google Calendar',
+    youtube: 'YouTube',
     woocommerce: 'WooCommerce',
     bing_webmaster: 'Bing Webmaster',
   }

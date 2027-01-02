@@ -1,12 +1,12 @@
 /** Normalized social domain types. Provider JSON stays inside adapters. */
 
-export const SOCIAL_PROVIDERS = ['meta'] as const
+export const SOCIAL_PROVIDERS = ['meta', 'google'] as const
 export type SocialProvider = (typeof SOCIAL_PROVIDERS)[number]
 
-export const SOCIAL_PLATFORMS = ['facebook', 'instagram'] as const
+export const SOCIAL_PLATFORMS = ['facebook', 'instagram', 'youtube'] as const
 export type SocialPlatform = (typeof SOCIAL_PLATFORMS)[number]
 
-export const SOCIAL_ASSET_TYPES = ['facebook_page', 'instagram_business_account', 'ad_account'] as const
+export const SOCIAL_ASSET_TYPES = ['facebook_page', 'instagram_business_account', 'ad_account', 'youtube_channel'] as const
 export type SocialAssetType = (typeof SOCIAL_ASSET_TYPES)[number]
 
 export const SOCIAL_ACCESS_TYPES = ['public', 'authenticated'] as const

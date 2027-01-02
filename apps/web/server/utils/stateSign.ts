@@ -5,7 +5,7 @@ const SEP = '.'
 const TTL_MS = 35 * 60 * 1000 // 35 minutes
 
 /** Where to send the browser after a successful Google OAuth callback. */
-export type AfterConnectDestination = 'setup' | 'dashboard' | 'business-profile'
+export type AfterConnectDestination = 'setup' | 'dashboard' | 'business-profile' | 'youtube'
 
 export type OAuthStateMode = 'site' | 'account' | 'email_sending' | 'meta_integration'
 
@@ -144,7 +144,8 @@ export function verifyStateDetailed(secret: string, state: string): VerifyStateR
     payload.afterConnect != null &&
     payload.afterConnect !== 'setup' &&
     payload.afterConnect !== 'dashboard' &&
-    payload.afterConnect !== 'business-profile'
+    payload.afterConnect !== 'business-profile' &&
+    payload.afterConnect !== 'youtube'
   ) {
     return { ok: false, reason: 'invalid' }
   }

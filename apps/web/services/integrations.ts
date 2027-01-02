@@ -9,6 +9,7 @@ const PROVIDERS: IntegrationProvider[] = [
   'google_ads',
   'google_local_services_ads',
   'google_calendar',
+  'youtube',
   'woocommerce',
   'bing_webmaster',
 ]
@@ -21,9 +22,9 @@ export function getProviderList(): IntegrationProvider[] {
   return list
 }
 
-/** Site settings / per-site UI only. Google Calendar is workspace-wide (Account), not per-site. */
+/** Site settings / per-site UI only. Google Calendar is workspace-wide (Account), not per-site. YouTube has its own site page. */
 export function getSiteIntegrationProviderList(): IntegrationProvider[] {
-  return getProviderList().filter((p) => p !== 'google_calendar')
+  return getProviderList().filter((p) => p !== 'google_calendar' && p !== 'youtube')
 }
 
 export async function listIntegrationsBySite(
@@ -91,6 +92,7 @@ export function getProviderLabel(provider: IntegrationProvider): string {
     google_ads: 'Google Ads',
     google_local_services_ads: 'Google Local Service Ads',
     google_calendar: 'Google Calendar',
+    youtube: 'YouTube',
     woocommerce: 'WooCommerce',
     bing_webmaster: 'Bing Webmaster Tools',
   }

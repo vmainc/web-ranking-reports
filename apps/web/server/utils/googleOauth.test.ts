@@ -26,6 +26,7 @@ describe('buildAuthUrl — Analytics (legacy signature)', () => {
       expect(scopes).toContain(required)
     }
     expect(scopes.join(' ')).not.toContain('gmail.send')
+    expect(scopes.join(' ')).not.toContain('youtube.readonly')
   })
 
   it('omits prompt when consent is not requested', () => {

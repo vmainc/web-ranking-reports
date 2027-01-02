@@ -14,6 +14,7 @@ export const BRAND_ICON_BY_PROVIDER: Record<string, BrandIconSpec> = {
   lighthouse: { slug: 'lighthouse', color: 'F44B21' },
   google_business_profile: { slug: 'googlemaps', color: '4285F4' },
   woocommerce: { slug: 'woocommerce', color: '96588A' },
+  youtube: { slug: 'youtube', color: 'FF0000' },
 }
 
 /** Site dashboard `siteIntegrationCards` short keys */
@@ -25,6 +26,7 @@ export const BRAND_ICON_BY_DASH_KEY: Record<string, BrandIconSpec> = {
   lsa: BRAND_ICON_BY_PROVIDER.google_local_services_ads,
   gbp: BRAND_ICON_BY_PROVIDER.google_business_profile,
   woo: BRAND_ICON_BY_PROVIDER.woocommerce,
+  youtube: BRAND_ICON_BY_PROVIDER.youtube,
 }
 
 export function brandIconCdnUrl(spec: BrandIconSpec): string {

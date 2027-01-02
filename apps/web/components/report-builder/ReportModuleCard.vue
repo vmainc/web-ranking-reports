@@ -15,6 +15,7 @@ import LocalServicesAdsModule from '~/components/report-builder/modules/LocalSer
 import MetaAdsModule from '~/components/report-builder/modules/MetaAdsModule.vue'
 import FacebookSocialModule from '~/components/report-builder/modules/FacebookSocialModule.vue'
 import FacebookPostsModule from '~/components/report-builder/modules/FacebookPostsModule.vue'
+import YoutubeModule from '~/components/report-builder/modules/YoutubeModule.vue'
 import BacklinksModule from '~/components/report-builder/modules/BacklinksModule.vue'
 import AiVisibilityModule from '~/components/report-builder/modules/AiVisibilityModule.vue'
 import TableOfContentsModule from '~/components/report-builder/modules/TableOfContentsModule.vue'
@@ -50,6 +51,7 @@ const previewByType: Record<ReportModule['type'], Component> = {
   meta_ads: MetaAdsModule,
   facebook_social: FacebookSocialModule,
   facebook_posts: FacebookPostsModule,
+  youtube: YoutubeModule,
   backlinks: BacklinksModule,
   ai_visibility: AiVisibilityModule,
   ai_insights: AIInsightsModule,

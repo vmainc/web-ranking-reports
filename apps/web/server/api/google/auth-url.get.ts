@@ -1,6 +1,6 @@
 import { getAdminPb, adminAuth, getUserIdFromRequest, assertSiteOwnership } from '~/server/utils/pbServer'
 import { createState, type AfterConnectDestination } from '~/server/utils/stateSign'
-import { buildAuthUrl } from '~/server/utils/googleOauth'
+import { buildAuthUrl, YOUTUBE_CONNECT_SCOPES } from '~/server/utils/googleOauth'
 import { parseUserDefaultGoogleJson } from '~/server/utils/userGoogleAccess'
 
 const GOOGLE_ANCHOR = 'google_analytics'
@@ -17,7 +17,7 @@ export default defineEventHandler(async (event) => {
   const forceConsent = query.forceConsent === 'true' || query.forceConsent === '1'
   const afterRaw = query.afterConnect as string | undefined
   let afterConnect: AfterConnectDestination | undefined
-  if (afterRaw === 'setup' || afterRaw === 'dashboard' || afterRaw === 'business-profile') {
+  if (afterRaw === 'setup' || afterRaw === 'dashboard' || afterRaw === 'business-profile' || afterRaw === 'youtube') {
     afterConnect = afterRaw
   }
   if (!accountMode && !siteId) {
@@ -78,6 +78,19 @@ export default defineEventHandler(async (event) => {
   }
 
   const state = createState(secret, accountMode ? '' : siteId, userId, afterConnect, accountMode ? 'account' : 'site')
+  if (afterConnect === 'youtube' && !accountMode) {
+    const redirectUri = settings.redirect_uri
+    const url = buildAuthUrl({
+      clientId: settings.client_id,
+      redirectUri,
+      scopes: [...YOUTUBE_CONNECT_SCOPES],
+      state,
+      accessType: 'offline',
+      includeGrantedScopes: true,
+      prompt: 'select_account consent',
+    })
+    return { url }
+  }
   const url = buildAuthUrl(settings, state, promptConsent)
 
   return { url }

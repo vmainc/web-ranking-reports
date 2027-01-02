@@ -161,9 +161,9 @@ async function main() {
     schema: [
       rel('site', sitesCol.id, true, true),
       rel('agency_integration', integCol.id, false, false),
-      sel('provider', ['meta']),
-      sel('platform', ['facebook', 'instagram']),
-      sel('asset_type', ['facebook_page', 'instagram_business_account', 'ad_account']),
+      sel('provider', ['meta', 'google']),
+      sel('platform', ['facebook', 'instagram', 'youtube']),
+      sel('asset_type', ['facebook_page', 'instagram_business_account', 'ad_account', 'youtube_channel']),
       sel('access_type', ['public', 'authenticated']),
       text('external_asset_id', 200, true),
       text('external_parent_asset_id', 200),
@@ -192,9 +192,9 @@ async function main() {
     schema: [
       rel('site', sitesCol.id, true, true),
       rel('social_connection', connCol.id, true, false),
-      sel('provider', ['meta']),
-      sel('platform', ['facebook', 'instagram']),
-      sel('asset_type', ['facebook_page', 'instagram_business_account', 'ad_account']),
+      sel('provider', ['meta', 'google']),
+      sel('platform', ['facebook', 'instagram', 'youtube']),
+      sel('asset_type', ['facebook_page', 'instagram_business_account', 'ad_account', 'youtube_channel']),
       text('metric_key', 120, true),
       // 0 is a valid metric. PocketBase treats required number 0 as blank.
       { name: 'value', type: 'number', required: false, options: { min: null, max: null, noDecimal: false } },
@@ -221,9 +221,9 @@ async function main() {
     schema: [
       rel('site', sitesCol.id, true, true),
       rel('social_connection', connCol.id, true, true),
-      sel('provider', ['meta']),
-      sel('platform', ['facebook', 'instagram']),
-      sel('asset_type', ['facebook_page', 'instagram_business_account', 'ad_account']),
+      sel('provider', ['meta', 'google']),
+      sel('platform', ['facebook', 'instagram', 'youtube']),
+      sel('asset_type', ['facebook_page', 'instagram_business_account', 'ad_account', 'youtube_channel']),
       text('external_post_id', 80, true),
       text('published_at', 40, true),
       text('message', 16000),
@@ -247,7 +247,78 @@ async function main() {
     ],
   })
 
+  await ensureYoutubeSelectValues(token)
   console.log('Done. Social Meta collections are ready (admin SDK only).')
+}
+
+async function patchSelectValues(token, collection, fieldName, extra) {
+  const field = (collection.schema || []).find((f) => f.name === fieldName)
+  if (!field || field.type !== 'select') return false
+  const values = Array.isArray(field.options?.values) ? field.options.values.slice() : []
+  let changed = false
+  for (const v of extra) {
+    if (!values.includes(v)) {
+      values.push(v)
+      changed = true
+    }
+  }
+  if (!changed) return false
+  field.options = { ...field.options, values }
+  return true
+}
+
+async function ensureYoutubeSelectValues(token) {
+  const collections = await listCollections(token)
+  const patches = [
+    { name: 'integrations', fields: { provider: ['youtube', 'google_calendar', 'google_local_services_ads'] } },
+    {
+      name: 'site_social_connections',
+      fields: { provider: ['google'], platform: ['youtube'], asset_type: ['youtube_channel'] },
+    },
+    {
+      name: 'social_metric_snapshots',
+      fields: { provider: ['google'], platform: ['youtube'], asset_type: ['youtube_channel'] },
+    },
+    {
+      name: 'social_posts',
+      fields: { provider: ['google'], platform: ['youtube'], asset_type: ['youtube_channel'] },
+    },
+  ]
+  for (const patch of patches) {
+    const collection = collections.find((c) => c.name === patch.name)
+    if (!collection) {
+      console.log(`Skip select patch; ${patch.name} missing`)
+      continue
+    }
+    let changed = false
+    for (const [fieldName, extra] of Object.entries(patch.fields)) {
+      if (await patchSelectValues(token, collection, fieldName, extra)) changed = true
+    }
+    if (!changed) {
+      console.log(`Select values already include YouTube on ${patch.name}`)
+      continue
+    }
+    const res = await fetch(`${PB_URL}/api/collections/${collection.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Authorization: token },
+      body: JSON.stringify({
+        name: collection.name,
+        type: collection.type,
+        schema: collection.schema,
+        indexes: collection.indexes || [],
+        listRule: collection.listRule ?? '',
+        viewRule: collection.viewRule ?? '',
+        createRule: collection.createRule ?? '',
+        updateRule: collection.updateRule ?? '',
+        deleteRule: collection.deleteRule ?? '',
+      }),
+    })
+    if (!res.ok) {
+      console.warn(`Could not patch ${patch.name} select values: ${await res.text()}`)
+    } else {
+      console.log(`Added YouTube select values on ${patch.name}`)
+    }
+  }
 }
 
 main().catch((e) => {

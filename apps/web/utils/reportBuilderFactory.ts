@@ -13,6 +13,7 @@ import type {
   LocalServicesAdsSettings,
   MetaAdsSettings,
   FacebookPostsSettings,
+  YoutubeSettings,
   BacklinksSettings,
   AiVisibilitySettings,
   ReportThemeSettings,
@@ -47,6 +48,7 @@ const defaultTitles: Record<ReportModuleType, string> = {
   meta_ads: 'Meta Ads summary',
   facebook_social: 'Facebook',
   facebook_posts: 'Facebook posts',
+  youtube: 'YouTube',
   backlinks: 'Backlink profile',
   ai_visibility: 'AI visibility',
   ai_insights: 'AI insights',
@@ -182,6 +184,8 @@ export function defaultSettingsForType(type: ReportModuleType): ReportModule['se
       return googleAdsClicksDefaults()
     case 'facebook_posts':
       return facebookPostsDefaults()
+    case 'youtube':
+      return googleAdsClicksDefaults()
     case 'backlinks':
       return backlinksDefaults()
     case 'ai_visibility':
@@ -287,6 +291,8 @@ export function createModule(type: ReportModuleType, order: number, opts?: Creat
       return { id, type, title, order, settings: settings as GoogleAdsClicksSettings }
     case 'facebook_posts':
       return { id, type, title, order, settings: settings as FacebookPostsSettings }
+    case 'youtube':
+      return { id, type, title, order, settings: settings as YoutubeSettings }
     case 'backlinks':
       return { id, type, title, order, settings: settings as BacklinksSettings }
     case 'ai_visibility':

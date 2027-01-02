@@ -42,6 +42,7 @@ export type ReportModuleType =
   | 'meta_ads'
   | 'facebook_social'
   | 'facebook_posts'
+  | 'youtube'
   | 'backlinks'
   | 'ai_visibility'
   | 'ai_insights'
@@ -102,6 +103,9 @@ export type MetaAdsSettings = GoogleAdsClicksSettings
 
 /** Facebook Page social performance — uses report-wide date range and persisted snapshots. */
 export type FacebookSocialSettings = GoogleAdsClicksSettings
+
+/** YouTube channel performance — persisted snapshots for the report date range. */
+export type YoutubeSettings = GoogleAdsClicksSettings
 
 /** Top Facebook posts table for client reports. */
 export interface FacebookPostsSettings {
@@ -192,6 +196,7 @@ export type ModuleSettingsByType = {
   meta_ads: MetaAdsSettings
   facebook_social: FacebookSocialSettings
   facebook_posts: FacebookPostsSettings
+  youtube: YoutubeSettings
   backlinks: BacklinksSettings
   ai_visibility: AiVisibilitySettings
   ai_insights: AIInsightsSettings
@@ -222,6 +227,7 @@ export type ReportModule =
   | ModuleCore<'meta_ads'>
   | ModuleCore<'facebook_social'>
   | ModuleCore<'facebook_posts'>
+  | ModuleCore<'youtube'>
   | ModuleCore<'backlinks'>
   | ModuleCore<'ai_visibility'>
   | ModuleCore<'ai_insights'>

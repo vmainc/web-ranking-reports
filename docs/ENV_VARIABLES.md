@@ -77,5 +77,6 @@ Server-only variables for Agency → Integrations → Meta. Tokens reuse `EMAIL_
 | `META_GRAPH_API_VERSION` | Optional; default `v25.0` |
 | `META_LOGIN_CONFIG_ID` | Optional Facebook Login for Business configuration id |
 | `SOCIAL_FACEBOOK_CRON_ENABLED` | `true` to enable daily due-only Facebook Insights sync |
+| `SOCIAL_YOUTUBE_CRON_ENABLED` | `true` to enable daily due-only YouTube snapshot sync |
 
 Create collections once: `node apps/web/scripts/add-social-meta-collections.mjs` (includes `social_posts`)

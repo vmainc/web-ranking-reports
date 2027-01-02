@@ -3,6 +3,8 @@ import { verifyState, type StatePayload } from '~/server/utils/stateSign'
 import { exchangeCodeForTokens, fetchUserInfo, mergeGoogleScopeStrings } from '~/server/utils/googleOauth'
 import { runLighthouseForSite } from '~/server/utils/lighthouse'
 import { parseUserDefaultGoogleJson } from '~/server/utils/userGoogleAccess'
+import { getYoutubeIntegration, upsertYoutubeIntegration } from '~/server/services/youtube/access'
+import { hasStoredGoogleYoutubeScope } from '~/server/utils/googleOauth'
 
 /** OAuth query params can arrive as string | string[] from proxies or duplicate keys — normalize. */
 function singleQueryParam(v: unknown): string {
@@ -20,6 +22,9 @@ function successRedirect(appUrl: string, payload: StatePayload) {
   if (payload.afterConnect === 'business-profile') {
     return `${appUrl}/sites/${payload.siteId}/business-profile?google=connected`
   }
+  if (payload.afterConnect === 'youtube') {
+    return `${appUrl}/sites/${payload.siteId}/youtube?google=connected`
+  }
   return `${appUrl}/sites/${payload.siteId}/dashboard?google=connected`
 }
 
@@ -33,6 +38,9 @@ function siteErrorRedirect(appUrl: string, payload: StatePayload, kind: 'error' 
   }
   if (payload.afterConnect === 'business-profile') {
     return `${appUrl}/sites/${payload.siteId}/business-profile?${q}`
+  }
+  if (payload.afterConnect === 'youtube') {
+    return `${appUrl}/sites/${payload.siteId}/youtube?${q}`
   }
   return `${appUrl}/sites/${payload.siteId}?${q}`
 }
@@ -164,6 +172,46 @@ export default defineEventHandler(async (event) => {
         console.error('Google callback: account default_google_json update failed', e)
         return sendRedirect(event, `${appUrl}/account?google=error`)
       }
+      return sendRedirect(event, successRedirect(appUrl, payload))
+    }
+
+    if (payload.afterConnect === 'youtube') {
+      const prev = await getYoutubeIntegration(pb, payload.siteId)
+      const prevGoogle = prev?.config_json?.google ?? {}
+      const prevScope = typeof prevGoogle.scope === 'string' ? prevGoogle.scope : ''
+      const mergedScope = mergeGoogleScopeStrings(prevScope, tokens.scope)
+      const googleObj: Record<string, unknown> = {
+        access_token: tokens.access_token,
+        token_type: tokens.token_type || 'Bearer',
+        scope: mergedScope,
+        expires_at: expiresAt,
+        google_sub: googleSub,
+        email: email ?? '',
+      }
+      if (tokens.refresh_token) googleObj.refresh_token = tokens.refresh_token
+      else if (prevGoogle.refresh_token) googleObj.refresh_token = prevGoogle.refresh_token
+
+      const sameChannelIdentity = !prevGoogle.google_sub || !googleSub || prevGoogle.google_sub === googleSub
+      const nextConfig = {
+        ...(prev?.config_json ?? {}),
+        google: googleObj,
+        linked_from_site_google: false,
+        ...(sameChannelIdentity
+          ? {}
+          : { channel_id: '', channel_title: '', channel_thumbnail: '', channel_custom_url: '' }),
+      }
+      if (!hasStoredGoogleYoutubeScope(mergedScope) && tokens.scope) {
+        await upsertYoutubeIntegration(pb, payload.siteId, {
+          status: 'error',
+          config_json: { ...nextConfig, google: { ...googleObj, last_error: 'YouTube scopes were not granted.' } },
+        })
+        return sendRedirect(event, siteErrorRedirect(appUrl, payload, 'denied'))
+      }
+      await upsertYoutubeIntegration(pb, payload.siteId, {
+        status: nextConfig.channel_id ? 'connected' : 'pending',
+        connected_at: nextConfig.channel_id ? new Date().toISOString() : null,
+        config_json: nextConfig,
+      })
       return sendRedirect(event, successRedirect(appUrl, payload))
     }
 
